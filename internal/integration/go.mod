@@ -6,9 +6,9 @@ toolchain go1.27.1
 
 require (
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/sxwebdev/xmigrator v0.1.0
-	github.com/sxwebdev/xmigrator/driver/pgx v0.1.0
-	github.com/sxwebdev/xmigrator/driver/sqlite v0.1.0
+	github.com/sxwebdev/xmigrator v0.1.1
+	github.com/sxwebdev/xmigrator/driver/pgx v0.1.1
+	github.com/sxwebdev/xmigrator/driver/sqlite v0.1.1
 	modernc.org/sqlite v1.60.1
 )
 

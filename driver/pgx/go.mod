@@ -6,7 +6,7 @@ toolchain go1.27.1
 
 require (
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/sxwebdev/xmigrator v0.1.0
+	github.com/sxwebdev/xmigrator v0.1.1
 )
 
 require (
