@@ -24,6 +24,8 @@ type fakeDriver struct {
 	txEdit    func(*fakeDriver)
 	silent    bool
 	afterRead func()
+	noTx      []string
+	onNoTx    func()
 }
 
 func fake(t *testing.T) *fakeDriver {
@@ -109,6 +111,17 @@ func (d *fakeDriver) outcomeIfFailed() x.TxOutcome {
 		return x.TxUnknown
 	}
 	return x.TxNotCommitted
+}
+
+func (d *fakeDriver) ExecNoTx(_ context.Context, s x.Script, statement string) error {
+	if d.fail == "notx" || !s.NoTransaction {
+		return boundaryFailure
+	}
+	d.noTx = append(d.noTx, statement)
+	if d.onNoTx != nil {
+		d.onNoTx()
+	}
+	return nil
 }
 
 func (d *fakeDriver) Drop(context.Context) error {

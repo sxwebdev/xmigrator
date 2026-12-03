@@ -10,6 +10,7 @@ A SQL migration library for Go 1.27+ with PostgreSQL (pgx v5) and SQLite support
 - Apply or roll back migrations with a step limit.
 - Apply newly added migrations even when their timestamp precedes already applied migrations.
 - Run each migration and its typed Go hooks in one transaction, with locking across the entire run.
+- Opt out per file with `-- xmigrator:no-transaction` for `CREATE INDEX CONCURRENTLY`, `VACUUM`, and other commands that cannot run in a transaction.
 - Create migration files, inspect status, validate sources, drop application objects, and repair down metadata.
 - Configure checksum verification and plug in your own logger.
 

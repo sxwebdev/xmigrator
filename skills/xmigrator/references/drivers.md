@@ -36,7 +36,7 @@ func Migrate(ctx context.Context, files fs.FS, pool *pgxpool.Pool) error {
 
 Alternative constructors are `FromConfig(*pgx.ConnConfig, Config)` and `FromDSN(string, Config)`. Parse configs through pgx; constructors do not connect. FromPool preserves the application's custom dialer, hijacks one connection per run, and physically closes that connection afterward. The pool remains owned by the application. Hooks receive `pgx.Tx`.
 
-Config fields: `MetadataSchema`, `MetadataPrefix`, `RequireExistingMetadata`, `DropSchemas`, `LockWaitTimeout`, `DDLLockTimeout`, `StatementTimeout`. DDL and statement timeouts must be whole milliseconds. Zero DDL/statement timeouts preserve inherited backend settings. Context deadlines remain the caller's overall bound. Defaults place `__xmigrator_history` and `__xmigrator_meta` in schema `xmigrator`.
+Config fields: `MetadataSchema`, `MetadataPrefix`, `RequireExistingMetadata`, `DropSchemas`, `LockWaitTimeout`, `DDLLockTimeout`, `StatementTimeout`. DDL and statement timeouts must be whole milliseconds. Zero DDL/statement timeouts preserve inherited backend settings. Neither timeout applies to no-transaction statements, which inherit the session's lock_timeout and statement_timeout so concurrent index builds can wait for older transactions and run long. Context deadlines remain the caller's overall bound. Defaults place `__xmigrator_history` and `__xmigrator_meta` in schema `xmigrator`.
 
 Use direct connections or session pooling; transaction/statement pooling cannot preserve the session advisory lock. Supported PostgreSQL baseline is 14+.
 

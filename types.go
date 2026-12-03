@@ -39,13 +39,15 @@ const (
 	UnknownAppliedError
 )
 
-// Script is a normalized snapshot. SQL is executed verbatim, never split at semicolons.
+// Script is a normalized snapshot. A transactional script is executed verbatim, never split at semicolons.
+// A NoTransaction script is executed one top-level statement at a time, as the dialect lexer delimits them.
 type Script struct {
-	SQL          string
-	Checksum     [32]byte
-	Kind         DownKind
-	HookRevision string
-	ForeignKeys  *bool
+	SQL           string
+	Checksum      [32]byte
+	Kind          DownKind
+	HookRevision  string
+	ForeignKeys   *bool
+	NoTransaction bool
 }
 type Migration struct {
 	Version  Version
@@ -83,10 +85,11 @@ type Issue struct {
 	Direction Direction
 }
 type Action struct {
-	Version    Version
-	Name       string
-	Direction  Direction
-	OutOfOrder bool
+	Version       Version
+	Name          string
+	Direction     Direction
+	OutOfOrder    bool
+	NoTransaction bool
 }
 type Result struct {
 	Direction Direction
@@ -141,6 +144,14 @@ type Session[T any] interface {
 	ReadHistory(context.Context) ([]Record, error)
 	InTx(context.Context, Script, func(Transaction[T]) error) (TxOutcome, error)
 	Drop(context.Context) error
+}
+
+// NoTxSession is optionally implemented by a Session that can run statements outside a transaction.
+// The migrator calls ExecNoTx once per top-level statement of a NoTransaction script, in order,
+// while the run lock is held. Each call runs exactly one statement in autocommit mode on the locked
+// connection and must leave that connection outside a transaction.
+type NoTxSession interface {
+	ExecNoTx(ctx context.Context, script Script, statement string) error
 }
 type Transaction[T any] interface {
 	Executor() T

@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	x "github.com/sxwebdev/xmigrator"
@@ -257,5 +259,18 @@ func TestValidateRequiresAndUsesExplicitDialect(t *testing.T) {
 	cfg.Dialect = "invalid"
 	if _, err := urfavecli.Command(cfg); !errors.Is(err, x.ErrInvalidConfig) {
 		t.Fatal(err)
+	}
+}
+
+func TestCreateNoTransaction(t *testing.T) {
+	dir := t.TempDir()
+	if _, e := invoke(t, config(&runner{}, dir), "create", "--name", "users_email_index", "--version", "7", "--no-transaction"); e != nil {
+		t.Fatal(e)
+	}
+	for _, file := range []string{"7_users_email_index.up.sql", "7_users_email_index.down.sql"} {
+		b, e := os.ReadFile(filepath.Join(dir, file))
+		if e != nil || !strings.HasPrefix(string(b), "-- xmigrator:no-transaction\n") {
+			t.Fatalf("%s: %q %v", file, b, e)
+		}
 	}
 }

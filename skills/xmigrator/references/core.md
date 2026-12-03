@@ -57,11 +57,19 @@ Use irreversible only in a down file with no SQL, hook revision, or foreign-key 
 -- xmigrator:sqlite-foreign-keys=off
 ```
 
+```sql
+-- xmigrator:no-transaction
+DROP INDEX CONCURRENTLY IF EXISTS users_email_idx;
+CREATE INDEX CONCURRENTLY users_email_idx ON users (email);
+```
+
+Use no-transaction only for commands that cannot run in a transaction: PostgreSQL CREATE/DROP INDEX CONCURRENTLY, REINDEX CONCURRENTLY, and VACUUM in both dialects. It is per file; up and down choose independently. It requires SQL and cannot be combined with noop, irreversible, hooks, or sqlite-foreign-keys. The migrator splits the script with the dialect lexer and calls the session's optional `NoTxSession.ExecNoTx` once per statement in autocommit mode under the run lock, then writes history in a separate transaction. PostgreSQL DDLLockTimeout/StatementTimeout do not apply to these statements; they inherit session settings. A driver without `NoTxSession` fails with `ErrUnsupported` during planning. All SET forms and transaction control are rejected. There is no rollback: a failure wraps `ErrNoTxIncomplete`, `MigrationError.Statement` names the failed statement, earlier statements stay committed, and the migration stays pending (or applied, for down). Write such scripts to be rerun from the first statement; drop a possibly INVALID concurrent index before recreating it. `Action.NoTransaction` marks these steps. `Create` and the CLI `create --no-transaction` write the directive into both files.
+
 Put directives on standalone line comments before the first SQL token. Names, prefix, and values are case-sensitive. Each directive may occur once; combine distinct directives where compatible. Hook revisions match `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`. The foreign-key value is `on` or `off` and is SQLite-only. Noop/irreversible cannot accompany executable SQL. Empty files and ordinary comments alone are invalid.
 
 One initial UTF-8 BOM is removed and CRLF becomes LF. The checksum covers normalized content, including comments. SQL is executed as a script; do not split it at semicolons because functions and triggers contain internal statements.
 
-The driver owns transaction control. PostgreSQL SET LOCAL and SET CONSTRAINTS are supported; LOCAL changes to standard_conforming_strings/session_replication_role are rejected. Do not emit top-level BEGIN/COMMIT/ROLLBACK, session SET/RESET, unsafe PRAGMAs, VACUUM, ATTACH/DETACH, nontransactional PostgreSQL concurrent index operations, or COPY streaming. Function/trigger bodies and CASE expressions have dialect-aware handling; file validation is not a complete SQL parser.
+The driver owns transaction control. PostgreSQL SET LOCAL and SET CONSTRAINTS are supported in transactional scripts; LOCAL changes to standard_conforming_strings/session_replication_role are rejected. Do not emit top-level BEGIN/COMMIT/ROLLBACK, session SET/RESET, unsafe PRAGMAs, ATTACH/DETACH, or COPY streaming. VACUUM and PostgreSQL concurrent index operations are rejected unless the file declares no-transaction. Function/trigger bodies and CASE expressions have dialect-aware handling; file validation is not a complete SQL parser.
 
 ## Policies, repair, and logging
 

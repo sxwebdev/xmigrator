@@ -152,11 +152,11 @@ func Command(cfg Config) (*cli.Command, error) {
 		{Name: "down", Usage: "Revert in reverse application order", Flags: extra(&cli.IntFlag{Name: "steps", Value: 1, Config: cli.IntegerConfig{Base: 10}}, &cli.BoolFlag{Name: "all"}), Action: run("down")},
 		{Name: "status", Usage: "Inspect source and current history", Flags: extra(), Action: run("status")},
 		{Name: "repair-down", Usage: "Preview or accept the current down definition", Flags: extra(&cli.Int64Flag{Name: "version", Config: cli.IntegerConfig{Base: 10}}, &cli.BoolFlag{Name: "dry-run"}, &cli.BoolFlag{Name: "yes"}), Action: run("repair-down")},
-		{Name: "create", Usage: "Create an unimplemented migration pair", Flags: []cli.Flag{&cli.StringFlag{Name: "path", Value: cfg.CreateDir}, &cli.StringFlag{Name: "name", Required: true}, &cli.Int64Flag{Name: "version", Config: cli.IntegerConfig{Base: 10}}}, Action: func(ctx context.Context, cmd *cli.Command) error {
+		{Name: "create", Usage: "Create an unimplemented migration pair", Flags: []cli.Flag{&cli.StringFlag{Name: "path", Value: cfg.CreateDir}, &cli.StringFlag{Name: "name", Required: true}, &cli.Int64Flag{Name: "version", Config: cli.IntegerConfig{Base: 10}}, &cli.BoolFlag{Name: "no-transaction", Usage: "Start both files with the no-transaction directive"}}, Action: func(ctx context.Context, cmd *cli.Command) error {
 			if cmd.Args().Len() != 0 {
 				return x.ErrInvalidConfig
 			}
-			files, e := x.Create(ctx, x.CreateOptions{Dir: cmd.String("path"), Name: cmd.String("name"), Version: x.Version(cmd.Int64("version"))})
+			files, e := x.Create(ctx, x.CreateOptions{Dir: cmd.String("path"), Name: cmd.String("name"), Version: x.Version(cmd.Int64("version")), NoTransaction: cmd.Bool("no-transaction")})
 			if e != nil {
 				return e
 			}

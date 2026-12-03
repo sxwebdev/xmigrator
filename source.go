@@ -235,6 +235,11 @@ func parseScriptForDialect(text string, direction Direction, dialect string) (Sc
 				return Script{}, ErrInvalidSource
 			}
 			s.HookRevision = val
+		case "no-transaction":
+			if has {
+				return Script{}, ErrInvalidSource
+			}
+			s.NoTransaction = true
 		case "sqlite-foreign-keys":
 			if !has || (val != "on" && val != "off") {
 				return Script{}, ErrInvalidSource
@@ -248,7 +253,33 @@ func parseScriptForDialect(text string, direction Direction, dialect string) (Sc
 	if hasSQL && s.Kind != DownSQL || !hasSQL && s.Kind == DownSQL || seen["noop"] && seen["irreversible"] || s.Kind == DownIrreversible && (s.HookRevision != "" || s.ForeignKeys != nil) {
 		return Script{}, fmt.Errorf("%w: SQL/directive combination", ErrInvalidSource)
 	}
+	if noTxConflict(s) {
+		return Script{}, fmt.Errorf("%w: no-transaction requires SQL without hooks or sqlite-foreign-keys", ErrInvalidSource)
+	}
 	return s, nil
+}
+
+const noTxDirective = "-- xmigrator:no-transaction"
+
+// noTxConflict reports a no-transaction script that also needs a transaction:
+// hooks receive a transaction executor, and SQLite foreign-key checks run before commit.
+func noTxConflict(s Script) bool {
+	return s.NoTransaction && (s.Kind == DownNoop || s.Kind == DownIrreversible || s.HookRevision != "" || s.ForeignKeys != nil)
+}
+
+// splitStatements returns the top-level statements of a script as the dialect lexer delimits them,
+// without separators and comments between statements.
+func splitStatements(sql, dialect string) ([]string, error) {
+	tokens, err := sqltext.ScanDialect(sql, dialect)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnsafeSQL, err)
+	}
+	statements := sqltext.Statements(tokens)
+	out := make([]string, 0, len(statements))
+	for _, st := range statements {
+		out = append(out, sql[st[0].Start:st[len(st)-1].End])
+	}
+	return out, nil
 }
 
 // ValidateSQL enforces driver transaction ownership using dialect-aware statement boundaries.
@@ -259,12 +290,15 @@ func ValidateSQL(s Script, dialect string) error {
 	if dialect == "pgx" && s.ForeignKeys != nil {
 		return fmt.Errorf("%w: SQLite directive in PostgreSQL", ErrUnsafeSQL)
 	}
+	if noTxConflict(s) {
+		return fmt.Errorf("%w: no-transaction script with hooks, foreign-key directive or without SQL", ErrUnsafeSQL)
+	}
 	tokens, err := sqltext.ScanDialect(s.SQL, dialect)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrUnsafeSQL, err)
 	}
 	statements := sqltext.Statements(tokens)
-	if (s.Kind == DownNoop || s.Kind == DownIrreversible) && len(statements) > 0 || s.Kind == DownSQL && len(statements) == 0 {
+	if (s.Kind == DownNoop || s.Kind == DownIrreversible) && len(statements) > 0 || (s.Kind == DownSQL || s.NoTransaction) && len(statements) == 0 {
 		return ErrUnsafeSQL
 	}
 	for _, st := range statements {
@@ -274,6 +308,9 @@ func ValidateSQL(s Script, dialect string) error {
 		first := strings.ToUpper(st[0].Text)
 		switch first {
 		case "SET":
+			if s.NoTransaction { // Outside a transaction SET LOCAL is ignored and plain SET leaks into later steps.
+				return fmt.Errorf("%w: SET in a no-transaction script", ErrUnsafeSQL)
+			}
 			if dialect == "pgx" && len(st) > 1 && !st[1].Quoted && (strings.EqualFold(st[1].Text, "LOCAL") || strings.EqualFold(st[1].Text, "CONSTRAINTS")) {
 				// Changing lexical/session ownership settings remains unsafe even with LOCAL.
 				if strings.EqualFold(st[1].Text, "LOCAL") && len(st) > 2 && (strings.EqualFold(strings.Trim(st[2].Text, "\""), "standard_conforming_strings") || strings.EqualFold(strings.Trim(st[2].Text, "\""), "session_replication_role")) {
@@ -282,8 +319,12 @@ func ValidateSQL(s Script, dialect string) error {
 				continue
 			}
 			return fmt.Errorf("%w: SET", ErrUnsafeSQL)
-		case "RESET", "BEGIN", "START", "COMMIT", "END", "ROLLBACK", "ABORT", "SAVEPOINT", "RELEASE", "PREPARE", "VACUUM", "ATTACH", "DETACH", "DISCARD":
+		case "RESET", "BEGIN", "START", "COMMIT", "END", "ROLLBACK", "ABORT", "SAVEPOINT", "RELEASE", "PREPARE", "ATTACH", "DETACH", "DISCARD":
 			return fmt.Errorf("%w: %s", ErrUnsafeSQL, first)
+		case "VACUUM":
+			if !s.NoTransaction {
+				return fmt.Errorf("%w: VACUUM requires %s", ErrUnsafeSQL, noTxDirective)
+			}
 		}
 		if first == "COPY" {
 			for _, t := range st {
@@ -307,8 +348,8 @@ func ValidateSQL(s Script, dialect string) error {
 					continue
 				}
 				unsafe := first == "CREATE" && i > 0 && strings.EqualFold(st[i-1].Text, "INDEX") || first == "DROP" && second == "INDEX" && i == 2 || first == "REINDEX" && i > 0 && slices.Contains([]string{"INDEX", "TABLE", "SCHEMA", "DATABASE", "SYSTEM"}, strings.ToUpper(st[i-1].Text))
-				if unsafe {
-					return ErrUnsafeSQL
+				if unsafe && !s.NoTransaction {
+					return fmt.Errorf("%w: CONCURRENTLY requires %s", ErrUnsafeSQL, noTxDirective)
 				}
 			}
 		}
@@ -327,6 +368,14 @@ func ValidateSQL(s Script, dialect string) error {
 		}
 	}
 	return nil
+}
+
+// lexDialect returns the dialect used for lexical rules, falling back to pgx like Snapshot and Validate.
+func (s Source) lexDialect() string {
+	if s.dialect == "" {
+		return "pgx"
+	}
+	return s.dialect
 }
 
 // Dialect returns the explicitly configured dialect, or an empty string when unspecified.

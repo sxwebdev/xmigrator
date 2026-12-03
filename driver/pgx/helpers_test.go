@@ -36,6 +36,8 @@ type fakeConnection struct {
 	affected                                                 int64
 	drops                                                    int
 	inspectRows                                              int
+	openOn                                                   string
+	restored                                                 []any
 }
 
 func connectionFor(t *testing.T) (*Driver, *fakeConnection) {
@@ -97,6 +99,8 @@ func (c *fakeConnection) QueryRow(_ context.Context, q string, args ...any) pgx.
 		return fakeRow{values: []any{c.id, c.owner, c.format}}
 	case strings.Contains(q, "pg_operator"):
 		return fakeRow{values: []any{c.unsupported}}
+	case strings.Contains(q, "SELECT current_setting('standard_conforming_strings')"):
+		return fakeRow{values: []any{"off"}}
 	case strings.Contains(q, "SELECT EXISTS"):
 		return fakeRow{values: []any{c.extension}}
 	}
@@ -147,6 +151,12 @@ func (c *fakeConnection) Exec(_ context.Context, q string, args ...any) (pgconn.
 	}
 	if strings.HasPrefix(q, "DROP") {
 		c.drops++
+	}
+	if c.openOn != "" && strings.Contains(q, c.openOn) {
+		c.state = 'T'
+	}
+	if strings.Contains(q, "set_config('standard_conforming_strings',$1,false)") {
+		c.restored = args
 	}
 	return pgconn.NewCommandTag("UPDATE " + string(rune('0'+c.affected))), nil
 }

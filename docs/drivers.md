@@ -13,7 +13,7 @@ Constructors are `FromPool(*pgxpool.Pool, Config)`, `FromConfig(*pgx.ConnConfig,
 | RequireExistingMetadata | Disable automatic metadata creation |
 | DropSchemas | Explicit application schema list for Drop |
 | LockWaitTimeout | Run lock acquisition timeout |
-| DDLLockTimeout | PostgreSQL lock_timeout during execution |
+| DDLLockTimeout | PostgreSQL lock_timeout during execution; not applied to no-transaction statements |
 | StatementTimeout | PostgreSQL statement_timeout during execution |
 
 Timeouts are time.Duration values. DDL/statement timeouts must be whole milliseconds. Zero preserves inherited backend settings; negative values are rejected. A zero LockWaitTimeout sets no separate bound: use a context deadline.

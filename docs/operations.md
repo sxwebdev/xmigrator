@@ -20,7 +20,7 @@ By default, PostgreSQL stores metadata in the xmigrator schema and SQLite in mai
 
 PostgreSQL uses version BIGINT PRIMARY KEY, apply_order BIGINT identity UNIQUE, BYTEA hashes, and TIMESTAMPTZ timestamps. SQLite uses apply_order INTEGER PRIMARY KEY AUTOINCREMENT, version INTEGER UNIQUE, BLOB hashes, and TEXT timestamps. Down removes the history row; a subsequent Up gets a new apply_order.
 
-There is no dirty flag: SQL, hooks, and history commit in one transaction. Up/Down create metadata when needed. Status, PlanRepairDown, and RepairDown do not create tables on a clean database; repair returns ErrNotApplied. Drop preserves metadata objects and clears history together with application data in its transaction.
+There is no dirty flag: SQL, hooks, and history commit in one transaction. A [no-transaction migration](migrations.md#no-transaction-migrations) is the exception: it records history in a separate transaction after its statements, and an interrupted one stays pending and runs again from the start. Up/Down create metadata when needed. Status, PlanRepairDown, and RepairDown do not create tables on a clean database; repair returns ErrNotApplied. Drop preserves metadata objects and clears history together with application data in its transaction.
 
 ## Error diagnostics
 

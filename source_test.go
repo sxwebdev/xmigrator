@@ -176,6 +176,9 @@ func TestSQLValidation(t *testing.T) {
 			}
 		})
 	}
+	if e := x.ValidateSQL(x.Script{NoTransaction: true}, "pgx"); !errors.Is(e, x.ErrUnsafeSQL) {
+		t.Fatal("empty no-transaction script accepted", e)
+	}
 	off := false
 	if e := x.ValidateSQL(x.Script{ForeignKeys: &off}, "pgx"); !errors.Is(e, x.ErrUnsafeSQL) {
 		t.Fatal(e)

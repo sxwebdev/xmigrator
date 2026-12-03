@@ -43,7 +43,7 @@ xmigrator up --driver pgx --path ./migrations --timeout 2m
 | down | Default one step; --steps N or --all, never both |
 | status | Inspect the source and current history without changing the database |
 | validate | Check files using --driver pgx/sqlite without a DSN |
-| create | --path, --name, and optional --version |
+| create | --path, --name, optional --version, and --no-transaction to start both files with the no-transaction directive |
 | repair-down | --version N and exactly one of --dry-run / --yes |
 | drop | --yes; PostgreSQL also requires an explicit --schema |
 

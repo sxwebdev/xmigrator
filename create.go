@@ -17,6 +17,8 @@ type CreateOptions struct {
 	Dir, Name string
 	Version   Version
 	Now       func() time.Time
+	// NoTransaction starts both files with the no-transaction directive.
+	NoTransaction bool
 }
 type CreatedFiles struct {
 	Version  Version
@@ -120,7 +122,11 @@ func create(ctx context.Context, o CreateOptions, open func(string) (createFS, e
 			return e
 		}
 		created = append(created, name)
-		_, e = io.WriteString(f, "-- TODO: implement migration\n")
+		template := "-- TODO: implement migration\n"
+		if o.NoTransaction {
+			template = noTxDirective + "\n" + template
+		}
+		_, e = io.WriteString(f, template)
 		return errors.Join(e, f.Close())
 	}
 	if err = write(up); err != nil {

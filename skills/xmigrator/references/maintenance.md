@@ -20,7 +20,7 @@ Keep code, README, skills, and documentation in English.
 - Revert by descending ApplyOrder, not migration version.
 - Snapshot source per operation, preflight the selected plan, and check history again inside each transaction.
 - Hold the backend run lock across all steps; per-migration transactions do not prevent concurrent runs from interleaving.
-- Keep metadata mutations with SQL/hooks; do not introduce a dirty flag as a substitute for transactional execution.
+- Keep metadata mutations with SQL/hooks; do not introduce a dirty flag as a substitute for transactional execution. No-transaction scripts are the explicit exception: they run statement by statement and then record history in a separate transaction, an interrupted one stays pending, and rerunning depends on idempotent SQL rather than a dirty flag.
 - Represent known commits even on cleanup failure, and expose unknown commit outcomes explicitly.
 - Reject transaction escape before execution. A final active transaction status cannot detect COMMIT followed by BEGIN.
 - Recognize PostgreSQL BEGIN ATOMIC bodies, SQLite trigger BEGIN/END, CASE END, and standalone SQLite END as distinct lexical cases.

@@ -86,7 +86,7 @@ report, err := xmigrator.Validate(ctx, source)
 
 Pending migrations are the set difference between the source and history, rather than versions above the maximum applied version. Up applies pending migrations in ascending version order: a newly added migration 200 is applied even if 300 has already been applied. Down follows the reverse order of actual application, rather than version order.
 
-Each migration runs in its own transaction with its hooks and history update. A lock covers the entire run. If the third step fails, the first two confirmed commits remain in the database and in `Result.Actions`; the entire run is not a single transaction.
+Each migration runs in its own transaction with its hooks and history update, except a [no-transaction migration](migrations.md#no-transaction-migrations), which runs its statements in autocommit mode. A lock covers the entire run. If the third step fails, the first two confirmed commits remain in the database and in `Result.Actions`; the entire run is not a single transaction.
 
 ## Policies and logging
 

@@ -243,6 +243,53 @@ func Run[T any](t *testing.T, f Factory[T]) {
 		}
 		count(t, b, "SELECT count(*) FROM entries", 0)
 	})
+	t.Run("no_transaction_statements_partial_failure_and_retry", func(t *testing.T) {
+		b := f(t)
+		files := fstest.MapFS{}
+		Pair(files, 1, "-- xmigrator:no-transaction\nCREATE TABLE entries(id INTEGER PRIMARY KEY);\n-- between statements\nINSERT INTO entries VALUES(1);INSERT INTO nonexistent VALUES(1);", "-- xmigrator:no-transaction\nDROP TABLE entries;")
+		Pair(files, 2, "INSERT INTO entries VALUES(2);", "DELETE FROM entries WHERE id=2;")
+		m := newMigrator(t, b, files)
+		r, e := m.Up(t.Context(), 0)
+		failure, ok := errors.AsType[*x.MigrationError](e)
+		if !ok || !errors.Is(e, x.ErrNoTxIncomplete) || failure.Version != 1 || failure.Stage != "sql" || failure.Statement != 3 || len(r.Actions) != 0 {
+			t.Fatalf("partial failure: %+v %v", r, e)
+		}
+		// Statements before the failure stay committed, and history does not record the step.
+		count(t, b, "SELECT count(*) FROM entries", 1)
+		status, e := m.Status(t.Context())
+		if e != nil || status.Migrations[0].State != "pending" || status.Migrations[1].State != "pending" {
+			t.Fatalf("status after partial failure: %+v %v", status, e)
+		}
+		Pair(files, 1, "-- xmigrator:no-transaction\nCREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY);\nINSERT INTO entries SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM entries WHERE id=1);", "-- xmigrator:no-transaction\nDROP TABLE entries;")
+		r, e = m.Up(t.Context(), 0)
+		if e != nil || len(r.Actions) != 2 || !r.Actions[0].NoTransaction || r.Actions[1].NoTransaction {
+			t.Fatalf("retry: %+v %v", r, e)
+		}
+		count(t, b, "SELECT count(*) FROM entries", 2)
+		r, e = m.DownAll(t.Context())
+		if e != nil || len(r.Actions) != 2 || r.Actions[0].NoTransaction || !r.Actions[1].NoTransaction {
+			t.Fatalf("down: %+v %v", r, e)
+		}
+		if _, e = b.Count(t.Context(), "SELECT count(*) FROM entries"); e == nil {
+			t.Fatal("no-transaction down did not drop the table")
+		}
+		status, e = m.Status(t.Context())
+		if e != nil || status.Migrations[0].State != "pending" {
+			t.Fatalf("status after down: %+v %v", status, e)
+		}
+	})
+	t.Run("no_transaction_rejects_transaction_control", func(t *testing.T) {
+		b := f(t)
+		files := fstest.MapFS{}
+		Pair(files, 1, "-- xmigrator:no-transaction\nCREATE TABLE entries(id INTEGER);BEGIN;", "DROP TABLE entries;")
+		m := newMigrator(t, b, files)
+		if _, e := m.Up(t.Context(), 0); !errors.Is(e, x.ErrUnsafeSQL) {
+			t.Fatal(e)
+		}
+		if _, e := b.Count(t.Context(), "SELECT count(*) FROM entries"); e == nil {
+			t.Fatal("rejected script had effects")
+		}
+	})
 	t.Run("unsafe_script_is_rejected_before_effects", func(t *testing.T) {
 		b := f(t)
 		files := fstest.MapFS{}

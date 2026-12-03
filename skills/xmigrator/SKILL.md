@@ -41,7 +41,7 @@ For implementation tasks, produce the smallest working change: migration pairs, 
 
 ## Key principles
 
-- Keep SQL, hooks, and history in the same per-migration transaction so a failed callback cannot leave its migration marked applied.
+- Keep SQL, hooks, and history in the same per-migration transaction so a failed callback cannot leave its migration marked applied. Use `-- xmigrator:no-transaction` only for commands that cannot run in a transaction (concurrent index operations, VACUUM), and write those files to be rerun from the first statement.
 - Keep the run lock around the entire up/down/drop/repair operation so concurrent plans cannot interleave steps.
 - Treat hook revisions as explicit developer-maintained identifiers; SQL checksums cannot detect changes to Go function bodies.
 - Use repair only to accept the current down definition, never to pretend an up migration ran.

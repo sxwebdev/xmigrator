@@ -15,6 +15,7 @@ Before the first release, build the checkout with `go run tools/dev.go workspace
 ```sh
 mkdir -p migrations
 xmigrator create --path ./migrations --name create_users
+xmigrator create --path ./migrations --name users_email_index --no-transaction
 # Replace the generated TODO SQL before validating.
 xmigrator validate --path ./migrations
 xmigrator up --driver sqlite --dsn ./app.db --path ./migrations --steps 2

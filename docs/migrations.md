@@ -26,7 +26,7 @@ CREATE TABLE users (
 DROP TABLE users;
 ```
 
-The complete SQL script is executed without splitting it at semicolons. Empty SQL is only valid with an explicit directive. One leading UTF-8 BOM is removed; a repeated BOM is rejected. CRLF is normalized to LF, including repeated CR bytes immediately before LF. Standalone CR bytes are preserved because they do not terminate SQLite line comments. Normalizing an already normalized script leaves it unchanged. SHA-256 is computed over the complete normalized text, including comments and directives.
+The complete SQL script is executed without splitting it at semicolons; only a [no-transaction](#no-transaction-migrations) script runs statement by statement. Empty SQL is only valid with an explicit directive. One leading UTF-8 BOM is removed; a repeated BOM is rejected. CRLF is normalized to LF, including repeated CR bytes immediately before LF. Standalone CR bytes are preserved because they do not terminate SQLite line comments. Normalizing an already normalized script leaves it unchanged. SHA-256 is computed over the complete normalized text, including comments and directives.
 
 ## Directives
 
@@ -39,8 +39,9 @@ Directives are standalone line comments before the first SQL token. Spaces or ta
 | `-- xmigrator:hooks=seed-1` | Go hook revision for this phase |
 | `-- xmigrator:sqlite-foreign-keys=off` | SQLite: disable FK enforcement before the transaction and check the entire database before commit |
 | `-- xmigrator:sqlite-foreign-keys=on` | SQLite: explicitly enable FK enforcement for this phase |
+| `-- xmigrator:no-transaction` | Run this phase outside a transaction, one statement at a time; see [No-transaction migrations](#no-transaction-migrations) |
 
-`noop` and `irreversible` cannot be combined with SQL or with each other. An irreversible down cannot declare hooks or an FK directive. Hook revisions must match `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`.
+`noop` and `irreversible` cannot be combined with SQL or with each other. An irreversible down cannot declare hooks or an FK directive. `no-transaction` requires SQL and cannot be combined with `noop`, `irreversible`, `hooks`, or `sqlite-foreign-keys`. Hook revisions must match `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`.
 
 For example, the down file of a migration with no reversible operation contains only:
 
@@ -50,11 +51,45 @@ For example, the down file of a migration with no reversible operation contains 
 
 ## Transaction ownership
 
-Do not add BEGIN, COMMIT, ROLLBACK, SAVEPOINT, or their equivalents: the driver owns the transaction. Commands that violate this contract are rejected, including VACUUM, session SET/RESET, COPY STDIN/STDOUT, SQLite ATTACH/DETACH, and changes to critical PRAGMA settings. PostgreSQL CREATE/DROP INDEX CONCURRENTLY and REINDEX CONCURRENTLY are unsupported.
+Do not add BEGIN, COMMIT, ROLLBACK, SAVEPOINT, or their equivalents: the driver owns the transaction. Commands that violate this contract are rejected, including session SET/RESET, COPY STDIN/STDOUT, SQLite ATTACH/DETACH, and changes to critical PRAGMA settings. VACUUM and PostgreSQL CREATE/DROP INDEX CONCURRENTLY and REINDEX CONCURRENTLY cannot run in a transaction; they are rejected unless the script declares `no-transaction`.
 
 PostgreSQL SET LOCAL and SET CONSTRAINTS are allowed, except for changes to standard_conforming_strings and session_replication_role. REFRESH MATERIALIZED VIEW CONCURRENTLY is allowed. PostgreSQL function bodies using BEGIN ATOMIC, SQLite trigger bodies using BEGIN/END, and CASE END are distinguished from outer transaction control.
 
 Source validation is not a complete SQL parser or sandbox. Do not bypass transaction ownership through dynamic SQL, server functions, or hooks.
+
+## No-transaction migrations
+
+Some commands cannot run inside a transaction: PostgreSQL `CREATE INDEX CONCURRENTLY`, `DROP INDEX CONCURRENTLY`, `REINDEX ... CONCURRENTLY`, and `VACUUM` in both dialects. Declare `no-transaction` in the header of the file that needs it. Up and down are independent: an up file can build an index concurrently while its down file drops it in an ordinary transaction, or also concurrently.
+
+```sql
+-- 300_users_email_index.up.sql
+-- xmigrator:no-transaction
+DROP INDEX CONCURRENTLY IF EXISTS users_email_idx;
+CREATE INDEX CONCURRENTLY users_email_idx ON users (email);
+```
+
+```sql
+-- 300_users_email_index.down.sql
+-- xmigrator:no-transaction
+DROP INDEX CONCURRENTLY IF EXISTS users_email_idx;
+```
+
+`xmigrator create --no-transaction` (or `CreateOptions.NoTransaction`) writes the directive into both new files.
+
+How it runs:
+
+- The script is split into top-level statements by the same dialect-aware lexer that validates it, so function bodies, dollar quotes, and `BEGIN ATOMIC` stay intact. Each statement is sent on its own in autocommit mode. PostgreSQL would wrap several statements sent together in an implicit transaction, where `CONCURRENTLY` fails.
+- The run lock is held for the whole step. The PostgreSQL lock is a session-level advisory lock on the same connection, not a transaction, so concurrent index builds do not wait for it.
+- PostgreSQL `DDLLockTimeout` and `StatementTimeout` do not apply: they are meant for short transactional DDL, while a concurrent index build waits for every older transaction (a lock wait that `lock_timeout` would abort) and can run for a long time. Each statement inherits the session's own `lock_timeout` and `statement_timeout`, for example from the connection's runtime parameters. `standard_conforming_strings` is on for the statement and restored afterwards. SQLite enables foreign-key enforcement as in an ordinary migration.
+- After the last statement, history is checked again and written in its own short transaction.
+- Transaction control and every `SET`, including `SET LOCAL` and `SET CONSTRAINTS`, are rejected: outside a transaction they would either do nothing or leak into later steps.
+- Hooks are not allowed because they receive a transaction executor.
+
+There is no rollback. If a statement fails, the statements before it stay committed, the history does not record the migration, and the error wraps `ErrNoTxIncomplete`. `MigrationError.Statement` is the 1-based number of the failed statement. A failure while recording history after all statements succeeded also wraps `ErrNoTxIncomplete`, unless the commit outcome is known to be successful. A canceled context stops the run between statements, or interrupts the running one.
+
+The migration stays pending and the next `Up` runs it again from the first statement, so write it to be repeatable: `IF EXISTS` / `IF NOT EXISTS`, and guarded data changes. A failed or interrupted `CREATE INDEX CONCURRENTLY` leaves an INVALID index that `CREATE INDEX ... IF NOT EXISTS` would silently keep. Drop it first, as in the example above. The same applies to down: if the history update fails after the down SQL ran, the migration stays applied and the next `Down` repeats the down SQL.
+
+A driver must implement `NoTxSession` to run these migrations. With a driver that does not, `Up`/`Down` fail with `ErrUnsupported` during planning, before any step of the run executes. The bundled pgx and SQLite drivers implement it.
 
 ## Typed hooks
 

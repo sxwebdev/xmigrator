@@ -222,6 +222,44 @@ func (s *session) InTx(ctx context.Context, script x.Script, fn func(x.Transacti
 	return
 }
 
+// ExecNoTx runs one statement of a no-transaction script in autocommit mode on the locked connection.
+// standard_conforming_strings is on for that statement, matching the lexer, and is restored afterwards.
+// DDLLockTimeout and StatementTimeout are not applied: they are tuned for short transactional DDL, while a
+// concurrent index build waits for older transactions and may run for a long time. The statement inherits
+// the session's own lock_timeout and statement_timeout.
+func (s *session) ExecNoTx(ctx context.Context, script x.Script, statement string) (err error) {
+	if !script.NoTransaction {
+		return x.ErrUnsafeSQL
+	}
+	if err = s.d.ValidateScript(x.Script{SQL: statement, Kind: x.DownSQL, NoTransaction: true}); err != nil {
+		return err
+	}
+	if s.c.TxStatus() != 'I' {
+		return x.ErrUnsafeSQL
+	}
+	var conforming string
+	if err = s.c.QueryRow(ctx, "SELECT current_setting('standard_conforming_strings')").Scan(&conforming); err != nil {
+		return err
+	}
+	if _, err = s.c.Exec(ctx, "SELECT set_config('standard_conforming_strings','on',false)"); err != nil {
+		return err
+	}
+	defer func() {
+		cc, stop := cleanupContext(ctx)
+		defer stop()
+		_, e := s.c.Exec(cc, "SELECT set_config('standard_conforming_strings',$1,false)", conforming)
+		err = errors.Join(err, e)
+	}()
+	// Without arguments pgx sends a simple query, so a single statement runs outside any transaction block.
+	if _, err = s.c.Exec(ctx, statement); err != nil {
+		return err
+	}
+	if s.c.TxStatus() != 'I' {
+		return x.ErrUnsafeSQL
+	}
+	return nil
+}
+
 type transaction struct {
 	s  *session
 	tx pgx.Tx

@@ -13,3 +13,9 @@ func TestErrorKinds(t *testing.T) {
 		}
 	}
 }
+
+func TestNoTxErrorKinds(t *testing.T) {
+	if errorKind(errors.Join(ErrNoTxIncomplete, ErrHistoryConflict)) != "no_transaction_incomplete" || errorKind(ErrUnsupported) != "unsupported" {
+		t.Fatal("no-transaction error kinds")
+	}
+}

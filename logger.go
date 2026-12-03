@@ -49,7 +49,7 @@ func errorKind(err error) string {
 		cause error
 		kind  string
 	}{
-		{ErrCommitOutcomeUnknown, "commit_outcome_unknown"}, {ErrChecksumMismatch, "checksum_mismatch"}, {ErrDefinitionMismatch, "definition_mismatch"}, {ErrHookMismatch, "hook_mismatch"}, {ErrInvalidSource, "invalid_source"}, {ErrUnknownApplied, "unknown_applied"}, {ErrIrreversible, "irreversible"}, {ErrMetadataConflict, "metadata_conflict"}, {ErrMetadataVersion, "metadata_version"}, {ErrHistoryConflict, "history_conflict"}, {ErrUnsafeSQL, "unsafe_sql"},
+		{ErrCommitOutcomeUnknown, "commit_outcome_unknown"}, {ErrNoTxIncomplete, "no_transaction_incomplete"}, {ErrUnsupported, "unsupported"}, {ErrChecksumMismatch, "checksum_mismatch"}, {ErrDefinitionMismatch, "definition_mismatch"}, {ErrHookMismatch, "hook_mismatch"}, {ErrInvalidSource, "invalid_source"}, {ErrUnknownApplied, "unknown_applied"}, {ErrIrreversible, "irreversible"}, {ErrMetadataConflict, "metadata_conflict"}, {ErrMetadataVersion, "metadata_version"}, {ErrHistoryConflict, "history_conflict"}, {ErrUnsafeSQL, "unsafe_sql"},
 	} {
 		if errors.Is(err, entry.cause) {
 			return entry.kind

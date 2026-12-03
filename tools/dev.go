@@ -445,6 +445,7 @@ func proveRegressions(ctx context.Context) error {
 		{"implicit_noop", "source.go", " || !hasSQL && s.Kind == DownSQL", "", ".", "TestSource/empty"},
 		{"transaction_control", "source.go", `"BEGIN", "START", "COMMIT",`, `"START",`, "./internal/integration", "TestSQLiteContract/unsafe_script_is_rejected_before_effects"},
 		{"foreign_key_rebuild", "driver/sqlite/sqlite.go", "fk = 0", "fk = 1", "./internal/integration", "TestSQLiteForeignKeyRebuild"},
+		{"no_transaction_statements", "migrator.go", "statements, e := splitStatements(script.SQL, m.source.lexDialect())", "statements, e := []string{script.SQL}, error(nil)", "./internal/integration", "TestSQLiteContract/no_transaction_statements_partial_failure_and_retry"},
 	}
 	if err := os.MkdirAll(filepath.Join(".artifacts", "mutations"), 0o755); err != nil {
 		return err

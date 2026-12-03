@@ -298,6 +298,22 @@ func (s *session) InTx(ctx context.Context, script x.Script, fn func(x.Transacti
 	return
 }
 
+// ExecNoTx runs one statement of a no-transaction script in autocommit mode on the locked connection,
+// with foreign-key enforcement on as in an ordinary migration transaction.
+func (s *session) ExecNoTx(ctx context.Context, script x.Script, statement string) error {
+	if !script.NoTransaction {
+		return x.ErrUnsafeSQL
+	}
+	if e := s.d.ValidateScript(x.Script{SQL: statement, Kind: x.DownSQL, NoTransaction: true}); e != nil {
+		return e
+	}
+	if _, e := s.c.ExecContext(ctx, "PRAGMA foreign_keys=ON"); e != nil {
+		return e
+	}
+	_, e := s.c.ExecContext(ctx, statement)
+	return e
+}
+
 type transaction struct{ s *session }
 
 func (t *transaction) Executor() Tx { return executor{t.s.c} }

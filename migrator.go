@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -300,6 +301,12 @@ func (m *Migrator[T]) run(ctx context.Context, d Direction, steps int) (result R
 				plan = append(plan, g)
 			}
 		}
+		noTx, supported := s.(NoTxSession)
+		for _, g := range plan {
+			if script := g.script(d); script.NoTransaction && !supported {
+				return &MigrationError{Version: g.Version, Name: g.Name, Direction: d, Stage: "planning", Err: fmt.Errorf("%w: no-transaction migrations", ErrUnsupported)}
+			}
+		}
 		m.logger.Debugw("migration plan prepared", "operation", d, "actions", len(plan))
 		for _, i := range result.Issues {
 			m.logger.Warnw("migration issue", "version", i.Version, "issue", i.Kind, "direction", i.Direction)
@@ -308,14 +315,23 @@ func (m *Migrator[T]) run(ctx context.Context, d Direction, steps int) (result R
 			if e = ctx.Err(); e != nil {
 				return e
 			}
-			script := g.Up
+			script := g.script(d)
 			h := m.hooks[g.Version]
 			before, after := h.BeforeUp, h.AfterUp
 			if d == Down {
-				script = g.Down
 				before, after = h.BeforeDown, h.AfterDown
 			}
 			m.logger.Debugw("migration step started", "version", g.Version, "direction", d)
+			if script.NoTransaction {
+				outcome, e := m.stepNoTx(ctx, s, noTx, g, d, script, applied[g.Version])
+				if outcome == TxCommitted {
+					result.Actions = append(result.Actions, m.committed(g, d, max, true))
+				}
+				if e != nil {
+					return e
+				}
+				continue
+			}
 			stage := "begin"
 			outcome, e := s.InTx(ctx, script, func(tx Transaction[T]) error {
 				stage = "history_read"
@@ -323,17 +339,8 @@ func (m *Migrator[T]) run(ctx context.Context, d Direction, steps int) (result R
 				if e != nil {
 					return e
 				}
-				found := false
-				for _, r := range latest {
-					if r.Version == g.Version {
-						found = true
-						if d == Down && r != applied[g.Version] {
-							return ErrHistoryConflict
-						}
-					}
-				}
-				if found != (d == Down) {
-					return ErrHistoryConflict
+				if e = precondition(latest, g.Version, d, applied[g.Version]); e != nil {
+					return e
 				}
 				if before != nil {
 					stage = "before_hook"
@@ -354,34 +361,126 @@ func (m *Migrator[T]) run(ctx context.Context, d Direction, steps int) (result R
 					}
 				}
 				stage = "history_write"
-				if d == Down {
-					e = tx.Delete(ctx, g.Version)
-				} else {
-					e = tx.Insert(ctx, Record{Version: g.Version, Name: g.Name, UpChecksum: g.Up.Checksum, DownChecksum: g.Down.Checksum, DownKind: g.Down.Kind, UpHookRevision: g.Up.HookRevision, DownHookRevision: g.Down.HookRevision, AppliedAt: time.Now().UTC()})
-				}
-				if e == nil {
+				if e = writeHistory(ctx, tx, g, d); e == nil {
 					stage = "commit"
 				}
 				return e
 			})
 			if outcome == TxCommitted {
-				action := Action{g.Version, g.Name, d, d == Up && g.Version < max}
-				result.Actions = append(result.Actions, action)
-				m.logger.Infow("migration committed", "version", g.Version, "direction", d, "out_of_order", action.OutOfOrder)
+				result.Actions = append(result.Actions, m.committed(g, d, max, false))
 			}
-			if outcome == TxUnknown && !errors.Is(e, ErrCommitOutcomeUnknown) {
-				e = errors.Join(ErrCommitOutcomeUnknown, e)
-			}
-			if e != nil {
+			if e = txError(outcome, e); e != nil {
 				return &MigrationError{Version: g.Version, Name: g.Name, Direction: d, Stage: stage, Err: e}
-			}
-			if outcome != TxCommitted {
-				return &MigrationError{Version: g.Version, Name: g.Name, Direction: d, Stage: stage, Err: ErrHistoryConflict}
 			}
 		}
 		return nil
 	})
 	return result, err
+}
+
+func (g Migration) script(d Direction) Script {
+	if d == Down {
+		return g.Down
+	}
+	return g.Up
+}
+
+func (m *Migrator[T]) committed(g Migration, d Direction, max Version, noTx bool) Action {
+	action := Action{Version: g.Version, Name: g.Name, Direction: d, OutOfOrder: d == Up && g.Version < max, NoTransaction: noTx}
+	m.logger.Infow("migration committed", "version", g.Version, "direction", d, "out_of_order", action.OutOfOrder, "no_transaction", noTx)
+	return action
+}
+
+// txError normalizes a transaction result: an unknown outcome is always marked,
+// and a transaction that silently did not commit is a history conflict.
+func txError(outcome TxOutcome, e error) error {
+	if outcome == TxUnknown && !errors.Is(e, ErrCommitOutcomeUnknown) {
+		e = errors.Join(ErrCommitOutcomeUnknown, e)
+	}
+	if e == nil && outcome != TxCommitted {
+		e = ErrHistoryConflict
+	}
+	return e
+}
+
+// precondition checks that the latest history still matches the plan: an up step must be absent,
+// and a down step must be present and unchanged since planning.
+func precondition(latest []Record, v Version, d Direction, planned Record) error {
+	found := false
+	for _, r := range latest {
+		if r.Version == v {
+			found = true
+			if d == Down && r != planned {
+				return ErrHistoryConflict
+			}
+		}
+	}
+	if found != (d == Down) {
+		return ErrHistoryConflict
+	}
+	return nil
+}
+
+func writeHistory[T any](ctx context.Context, tx Transaction[T], g Migration, d Direction) error {
+	if d == Down {
+		return tx.Delete(ctx, g.Version)
+	}
+	return tx.Insert(ctx, Record{Version: g.Version, Name: g.Name, UpChecksum: g.Up.Checksum, DownChecksum: g.Down.Checksum, DownKind: g.Down.Kind, UpHookRevision: g.Up.HookRevision, DownHookRevision: g.Down.HookRevision, AppliedAt: time.Now().UTC()})
+}
+
+// stepNoTx runs a no-transaction script statement by statement in autocommit mode and then records
+// history in its own transaction. The run lock still covers the whole step. A failure after the first
+// statement started is marked ErrNoTxIncomplete because earlier statements cannot be rolled back.
+func (m *Migrator[T]) stepNoTx(ctx context.Context, s Session[T], exec NoTxSession, g Migration, d Direction, script Script, planned Record) (TxOutcome, error) {
+	fail := func(stage string, statement int, e error) error {
+		return &MigrationError{Version: g.Version, Name: g.Name, Direction: d, Stage: stage, Statement: statement, Err: e}
+	}
+	latest, e := s.ReadHistory(ctx)
+	if e == nil {
+		e = precondition(latest, g.Version, d, planned)
+	}
+	if e != nil {
+		return TxNotCommitted, fail("history_read", 0, e)
+	}
+	statements, e := splitStatements(script.SQL, m.source.lexDialect())
+	if e != nil {
+		return TxNotCommitted, fail("sql", 0, e)
+	}
+	m.logger.Warnw("migration step runs without transaction", "version", g.Version, "direction", d, "statements", len(statements))
+	for i, statement := range statements {
+		if e = ctx.Err(); e != nil {
+			if i > 0 { // Earlier statements are committed; nothing ran when canceled before the first.
+				e = errors.Join(ErrNoTxIncomplete, e)
+			}
+			return TxNotCommitted, fail("sql", i+1, e)
+		}
+		if e = exec.ExecNoTx(ctx, script, statement); e != nil {
+			return TxNotCommitted, fail("sql", i+1, errors.Join(ErrNoTxIncomplete, e))
+		}
+	}
+	stage := "begin"
+	outcome, e := s.InTx(ctx, Script{Kind: DownNoop}, func(tx Transaction[T]) error {
+		stage = "history_read"
+		latest, e := tx.ReadHistory(ctx)
+		if e == nil {
+			e = precondition(latest, g.Version, d, planned)
+		}
+		if e != nil {
+			return e
+		}
+		stage = "history_write"
+		if e = writeHistory(ctx, tx, g, d); e == nil {
+			stage = "commit"
+		}
+		return e
+	})
+	if e = txError(outcome, e); e != nil {
+		if outcome != TxCommitted {
+			e = errors.Join(ErrNoTxIncomplete, e)
+		}
+		return outcome, fail(stage, 0, e)
+	}
+	return outcome, nil
 }
 
 func (m *Migrator[T]) Status(ctx context.Context) (Status, error) {
