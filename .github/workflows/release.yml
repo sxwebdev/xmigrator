@@ -94,3 +94,61 @@ jobs:
           name: release-${{ inputs.version }}
           path: .artifacts/
           include-hidden-files: true
+
+  homebrew:
+    name: Open the version bump in the Homebrew tap
+    needs: publish
+    runs-on: ubuntu-latest
+    # The tap is another repository, and a pull request opened with the built-in
+    # GITHUB_TOKEN would not start the tap's workflows, so no bottles would be
+    # built. HOMEBREW_TAP_TOKEN may write contents and pull requests of
+    # sxwebdev/homebrew-tap. From there test-bot builds the bottles and pr-pull
+    # publishes them without further steps.
+    env:
+      TAP_REPO: sxwebdev/homebrew-tap
+      TAG: ${{ inputs.version }}
+      GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - name: Require the tap token
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Secret HOMEBREW_TAP_TOKEN is not set; the tap was not updated." >&2
+            exit 1
+          fi
+
+      - name: Open the pull request
+        run: |
+          version="${TAG#v}"
+          branch="bump/xmigrator-$version"
+          url="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${TAG}.tar.gz"
+          sha256="$(curl -fsSL "$url" | sha256sum | cut -d' ' -f1)"
+
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${TAP_REPO}.git" tap
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+
+          # Only the source url and sha256 change; test-bot builds new bottles
+          # and pr-pull rewrites the bottle block.
+          sed -i -E \
+            -e "s|^  url \".*\"$|  url \"${url}\"|" \
+            -e "s|^  sha256 \"[0-9a-f]{64}\"$|  sha256 \"${sha256}\"|" \
+            Formula/xmigrator.rb
+          grep -qF "url \"${url}\"" Formula/xmigrator.rb
+          grep -qF "sha256 \"${sha256}\"" Formula/xmigrator.rb
+
+          if git diff --quiet; then
+            echo "Formula/xmigrator.rb already points at ${TAG}; nothing to bump."
+            exit 0
+          fi
+
+          git commit -am "xmigrator ${version}"
+          # --force: a rerun of the same tag replaces its own earlier branch.
+          git push --force origin "$branch"
+
+          if [[ -z "$(gh pr list --repo "$TAP_REPO" --head "$branch" --state open --json number --jq '.[].number')" ]]; then
+            gh pr create --repo "$TAP_REPO" --base master --head "$branch" \
+              --title "xmigrator ${version}" \
+              --body "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+          fi

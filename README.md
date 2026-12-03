@@ -76,12 +76,11 @@ See the [usage guide](docs/usage.md) for migration files, hooks, configuration, 
 
 ## Standalone CLI
 
-Install on macOS with Homebrew:
+Install with Homebrew (macOS and Linux, pre-built bottles for macOS on Apple Silicon and Linux x86_64):
 
 ```sh
-brew trust --tap https://github.com/sxwebdev/xmigrator
-brew tap sxwebdev/xmigrator https://github.com/sxwebdev/xmigrator
-brew install --cask xmigrator
+brew trust --tap sxwebdev/tap
+brew install sxwebdev/tap/xmigrator
 ```
 
 Or install with Go on any supported platform:

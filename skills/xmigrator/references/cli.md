@@ -7,6 +7,8 @@ Module: `github.com/sxwebdev/xmigrator/cmd/xmigrator`. It includes pgx and moder
 After release tags are published:
 
 ```sh
+brew trust --tap sxwebdev/tap
+brew install sxwebdev/tap/xmigrator   # macOS/Linux; bottles for Apple Silicon and Linux x86_64
 go install github.com/sxwebdev/xmigrator/cmd/xmigrator@latest
 ```
 

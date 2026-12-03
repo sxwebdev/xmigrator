@@ -2,12 +2,11 @@
 
 ## Installation and usage
 
-On macOS:
+With Homebrew on macOS or Linux:
 
 ```sh
-brew trust --tap https://github.com/sxwebdev/xmigrator
-brew tap sxwebdev/xmigrator https://github.com/sxwebdev/xmigrator
-brew install --cask xmigrator
+brew trust --tap sxwebdev/tap
+brew install sxwebdev/tap/xmigrator
 ```
 
 Or install with Go on any supported platform:

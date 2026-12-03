@@ -68,11 +68,6 @@ changelog:
     # Catch-all: a new commit convention must not silently hide release notes.
     - title: Other changes
       order: 999
-  filters:
-    exclude:
-      # GoReleaser writes this generated cask update after publishing a release;
-      # it belongs to the previous release and must not leak into the next one.
-      - '^chore\(cask\)!?:'
 
 release:
   github:
@@ -85,27 +80,10 @@ release:
 
     **Full changelog**: https://github.com/sxwebdev/xmigrator/compare/{{ .PreviousTag }}...{{ .Tag }}
 
-homebrew_casks:
-  - name: xmigrator
-    ids: [xmigrator]
-    repository:
-      owner: sxwebdev
-      name: xmigrator
-      branch: master
-    directory: Casks
-    commit_msg_template: "chore(cask): release {{ .Tag }} [skip ci]"
-    homepage: "https://github.com/sxwebdev/xmigrator"
-    description: "Transactional SQL migrations for PostgreSQL and SQLite"
-    # Release binaries are unsigned; remove quarantine only from this binary
-    # using Homebrew's declarative postflight DSL.
-    custom_block: |
-      define_singleton_method(:xmigrator_postflight_steps) do
-        postflight_steps do
-          on_macos do
-            run "/usr/bin/xattr",
-                args: ["-d", "-r", "com.apple.quarantine", "{{ "{{staged_path}}" }}/xmigrator"]
-          end
-        end
-      end
+    Homebrew: `brew install sxwebdev/tap/xmigrator` — the tap picks this release up
+    within a few minutes, once its bottles are built.
 
-      xmigrator_postflight_steps
+# No `brews` / `homebrew_casks` here: GoReleaser would publish a formula or cask
+# that downloads these pre-built archives. The tap (github.com/sxwebdev/homebrew-tap)
+# instead keeps a source formula and builds bottles with brew test-bot; the
+# release workflow opens the version bump there.

@@ -69,11 +69,14 @@ The [release workflow](../.github/workflows/release.yml):
 2. Runs the complete reusable CI workflow: PostgreSQL 14/17/18, macOS/Windows, coverage, install verification, regression proofs, fuzzing, and a GoReleaser snapshot.
 3. Validates release history against the previous stable root tag and builds every CLI target before publishing tags.
 4. Creates all five module tags on the checked commit and sends them in one atomic Git push.
-5. Runs GoReleaser with explicit current and previous root tags to publish one GitHub Release with archives and SHA-256 checksums, then updates Casks/xmigrator.rb on master.
+5. Runs GoReleaser with explicit current and previous root tags to publish one GitHub Release with archives and SHA-256 checksums.
+6. Opens a version bump pull request in the [Homebrew tap](https://github.com/sxwebdev/homebrew-tap) from a `bump/xmigrator-<version>` branch, changing only the source tarball url and sha256 of Formula/xmigrator.rb. There brew test-bot builds and tests the formula and its bottles, and brew pr-pull uploads the bottles to a `xmigrator-<version>` release of the tap and pushes the formula with its bottle block to the tap's master.
 
-Only the publishing job receives contents:write. It uses the repository's GITHUB_TOKEN; no personal access token or GoReleaser Pro license is required. Run concurrency prevents two release workflows from publishing simultaneously. Repository rules must permit that token to create release tags and commit the generated cask to master.
+Only the publishing job receives contents:write. It uses the repository's GITHUB_TOKEN; no GoReleaser Pro license is required. Run concurrency prevents two release workflows from publishing simultaneously. Repository rules must permit that token to create release tags.
 
-GitHub release notes list commits in ascending order grouped into Features, Bug fixes, Performance, Refactoring, Documentation, Tests, Dependencies, Build & CI, and Other changes, followed by a Full changelog comparison link. Generated chore(cask) commits are excluded. CHANGELOG.md remains the manually maintained version summary and release preflight input; it does not replace the generated GitHub release body. Reruns replace that body instead of appending duplicate notes. The previous root tag must be an ancestor of the selected release commit; nested module tags are never used as the comparison baseline.
+The tap bump needs the `HOMEBREW_TAP_TOKEN` secret: a token that can write contents and pull requests of sxwebdev/homebrew-tap. The built-in GITHUB_TOKEN cannot be used, because pull requests it opens do not start the tap's workflows. Without the secret the homebrew job fails after the release is published; add the secret and rerun that job.
+
+GitHub release notes list commits in ascending order grouped into Features, Bug fixes, Performance, Refactoring, Documentation, Tests, Dependencies, Build & CI, and Other changes, followed by a Full changelog comparison link and the Homebrew install command. CHANGELOG.md remains the manually maintained version summary and release preflight input; it does not replace the generated GitHub release body. Reruns replace that body instead of appending duplicate notes. The previous root tag must be an ancestor of the selected release commit; nested module tags are never used as the comparison baseline.
 
 Tags are never force-pushed. A tag pointing to another commit stops the workflow. A failed run can be rerun on the same commit: tags already pointing to it are reused. Once tags have been sent, modules may be installable even if the subsequent GitHub Release upload fails; rerun the failed workflow rather than moving tags. If the release already completed, issue a new version for changes.
 
@@ -81,16 +84,23 @@ The workflow publishes the commit selected when it was dispatched, not a later m
 
 ## Checking the published release
 
-The repository is its own Homebrew tap. Casks/xmigrator.rb is initially pinned to the verified v0.1.0 release archives; GoReleaser refreshes its version, URLs, and SHA-256 values on subsequent releases using a chore(cask) commit with [skip ci]. Homebrew casks are supported on macOS; Linux and Windows users can use Go installation or release archives.
+The formula lives in [sxwebdev/homebrew-tap](https://github.com/sxwebdev/homebrew-tap). It builds cmd/xmigrator from the release's source tarball with `-mod=mod`: the CLI module's go.sum cannot list the xmigrator modules tagged in the same release, so Go adds them and verifies them through the checksum database. Bottles are published for macOS 15 and newer on Apple Silicon and for Linux x86_64; other platforms build from source with the Go toolchain that Homebrew installs. Windows users can use Go installation or release archives.
 
 ```sh
-brew trust --tap https://github.com/sxwebdev/xmigrator
-brew tap sxwebdev/xmigrator https://github.com/sxwebdev/xmigrator
-brew install --cask xmigrator
+brew trust --tap sxwebdev/tap
+brew install sxwebdev/tap/xmigrator
 xmigrator --version
 ```
 
-The binaries are unsigned. The cask uses a declarative postflight step to remove quarantine from the installed xmigrator binary on macOS. Uninstalling the cask removes the executable and leaves application databases and migration files in place. A cask update failure after release publication can be retried on the original workflow commit; do not move the module tags.
+A bottle is built by Homebrew and is not quarantined, so no postflight step is needed. A tap bump failure after release publication can be retried by rerunning the homebrew job; do not move the module tags.
+
+Earlier releases were installed as a cask from this repository. Move such an installation to the formula:
+
+```sh
+brew uninstall --cask xmigrator
+brew untap sxwebdev/xmigrator
+brew install sxwebdev/tap/xmigrator
+```
 
 After publication, verify downloads through the normal Go proxy in a clean environment with GOWORK=off:
 
