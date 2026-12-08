@@ -70,7 +70,7 @@ The [release workflow](../.github/workflows/release.yml):
 3. Validates release history against the previous stable root tag and builds every CLI target before publishing tags.
 4. Creates all five module tags on the checked commit and sends them in one atomic Git push.
 5. Runs GoReleaser with explicit current and previous root tags to publish one GitHub Release with archives and SHA-256 checksums.
-6. Opens a version bump pull request in the [Homebrew tap](https://github.com/sxwebdev/homebrew-tap) from a `bump/xmigrator-<version>` branch, changing only the source tarball url and sha256 of Formula/xmigrator.rb. There brew test-bot builds and tests the formula and its bottles, and brew pr-pull uploads the bottles to a `xmigrator-<version>` release of the tap and pushes the formula with its bottle block to the tap's master.
+6. Opens a version bump pull request in the [Homebrew tap](https://github.com/sxwebdev/homebrew-tap) from a `bump/xmigrator-<version>` branch. It replaces Formula/xmigrator.rb with one written by `.github/homebrew/formula.sh` from `.github/homebrew/formula.rb.tmpl` and the release's checksums.txt: the url and sha256 of the darwin and linux archives, amd64 and arm64. There brew test-bot tests the formula and builds its bottles, and brew pr-pull uploads the bottles to a `xmigrator-<version>` release of the tap and pushes the formula with its bottle block to the tap's master.
 
 Only the publishing job receives contents:write. It uses the repository's GITHUB_TOKEN; no GoReleaser Pro license is required. Run concurrency prevents two release workflows from publishing simultaneously. Repository rules must permit that token to create release tags.
 
@@ -84,7 +84,7 @@ The workflow publishes the commit selected when it was dispatched, not a later m
 
 ## Checking the published release
 
-The formula lives in [sxwebdev/homebrew-tap](https://github.com/sxwebdev/homebrew-tap). It builds cmd/xmigrator from the release's source tarball with `-mod=mod`: the CLI module's go.sum cannot list the xmigrator modules tagged in the same release, so Go adds them and verifies them through the checksum database. Bottles are published for macOS 15 and newer on Apple Silicon and for Linux x86_64; other platforms build from source with the Go toolchain that Homebrew installs. Windows users can use Go installation or release archives.
+The formula lives in [sxwebdev/homebrew-tap](https://github.com/sxwebdev/homebrew-tap). It installs the pre-built binary from the release archive for macOS and Linux, on arm64 and x86_64, so installing needs no Go. Windows users can use the release archives or Go installation.
 
 ```sh
 brew trust --tap sxwebdev/tap
@@ -92,7 +92,7 @@ brew install sxwebdev/tap/xmigrator
 xmigrator --version
 ```
 
-A bottle is built by Homebrew and is not quarantined, so no postflight step is needed. A tap bump failure after release publication can be retried by rerunning the homebrew job; do not move the module tags.
+Homebrew does not quarantine what a formula installs, so no postflight step is needed. A tap bump failure after release publication can be retried by rerunning the homebrew job; do not move the module tags.
 
 Earlier releases were installed as a cask from this repository. Move such an installation to the formula:
 

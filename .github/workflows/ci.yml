@@ -79,6 +79,11 @@ jobs:
           install-only: true
       - run: goreleaser check
       - run: goreleaser release --snapshot --clean --parallelism 2
+      - name: Generate the Homebrew formula from the snapshot
+        run: |
+          version="$(ls .artifacts/release/*_darwin_arm64.tar.gz | sed -E 's|.*_([^_]+)_darwin_arm64.tar.gz|\1|')"
+          .github/homebrew/formula.sh "v$version" .artifacts/release/checksums.txt https://example.invalid > .artifacts/release/xmigrator.rb
+          ruby -c .artifacts/release/xmigrator.rb
       - uses: actions/upload-artifact@v7
         with:
           name: release-snapshot

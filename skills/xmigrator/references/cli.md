@@ -8,7 +8,7 @@ After release tags are published:
 
 ```sh
 brew trust --tap sxwebdev/tap
-brew install sxwebdev/tap/xmigrator   # macOS/Linux; bottles for Apple Silicon and Linux x86_64
+brew install sxwebdev/tap/xmigrator   # macOS/Linux, arm64 and x86_64; release binary, no Go needed
 go install github.com/sxwebdev/xmigrator/cmd/xmigrator@latest
 ```
 

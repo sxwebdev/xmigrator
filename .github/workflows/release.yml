@@ -100,10 +100,10 @@ jobs:
     needs: publish
     runs-on: ubuntu-latest
     # The tap is another repository, and a pull request opened with the built-in
-    # GITHUB_TOKEN would not start the tap's workflows, so no bottles would be
-    # built. HOMEBREW_TAP_TOKEN may write contents and pull requests of
-    # sxwebdev/homebrew-tap. From there test-bot builds the bottles and pr-pull
-    # publishes them without further steps.
+    # GITHUB_TOKEN would not start the tap's workflows. HOMEBREW_TAP_TOKEN may
+    # write contents and pull requests of sxwebdev/homebrew-tap. The formula
+    # installs the archives of this release; from there test-bot checks it and
+    # pr-pull publishes it without further steps.
     env:
       TAP_REPO: sxwebdev/homebrew-tap
       TAG: ${{ inputs.version }}
@@ -116,34 +116,38 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/checkout@v7
+
+      - name: Write the formula
+        run: |
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          curl -fsSL --retry 5 -o checksums.txt "$base/checksums.txt"
+          .github/homebrew/formula.sh "$TAG" checksums.txt "$base" > "$RUNNER_TEMP/xmigrator.rb"
+
       - name: Open the pull request
         run: |
           version="${TAG#v}"
           branch="bump/xmigrator-$version"
-          url="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${TAG}.tar.gz"
-          sha256="$(curl -fsSL "$url" | sha256sum | cut -d' ' -f1)"
 
-          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${TAP_REPO}.git" tap
-          cd tap
+          # gh hands the token to git as a credential helper; it is not stored
+          # in the remote URL.
+          gh auth setup-git
+          git clone --depth 1 "https://github.com/${TAP_REPO}.git" "$RUNNER_TEMP/tap"
+          cd "$RUNNER_TEMP/tap"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
 
-          # Only the source url and sha256 change; test-bot builds new bottles
-          # and pr-pull rewrites the bottle block.
-          sed -i -E \
-            -e "s|^  url \".*\"$|  url \"${url}\"|" \
-            -e "s|^  sha256 \"[0-9a-f]{64}\"$|  sha256 \"${sha256}\"|" \
-            Formula/xmigrator.rb
-          grep -qF "url \"${url}\"" Formula/xmigrator.rb
-          grep -qF "sha256 \"${sha256}\"" Formula/xmigrator.rb
-
-          if git diff --quiet; then
-            echo "Formula/xmigrator.rb already points at ${TAG}; nothing to bump."
+          # The whole formula is replaced: the bottles of the old version do not
+          # fit the new one, and pr-pull adds those built for this one.
+          cp "$RUNNER_TEMP/xmigrator.rb" Formula/xmigrator.rb
+          git add Formula/xmigrator.rb
+          if git diff --cached --quiet; then
+            echo "Formula/xmigrator.rb already is ${TAG}; nothing to bump."
             exit 0
           fi
 
-          git commit -am "xmigrator ${version}"
+          git commit -m "xmigrator ${version}"
           # --force: a rerun of the same tag replaces its own earlier branch.
           git push --force origin "$branch"
 

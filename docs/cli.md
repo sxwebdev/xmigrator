@@ -2,7 +2,7 @@
 
 ## Installation and usage
 
-With Homebrew on macOS or Linux:
+With Homebrew on macOS or Linux (the release binary; Go is not needed):
 
 ```sh
 brew trust --tap sxwebdev/tap

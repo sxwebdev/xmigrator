@@ -1,0 +1,43 @@
+class Xmigrator < Formula
+  desc "Transactional SQL migrations for PostgreSQL and SQLite"
+  homepage "https://github.com/sxwebdev/xmigrator"
+  license "MIT"
+
+  # Pre-built binaries of the GitHub release: installing needs no Go.
+  on_macos do
+    on_arm do
+      url "@BASE@/xmigrator_@VERSION@_darwin_arm64.tar.gz"
+      sha256 "@SHA_darwin_arm64@"
+    end
+    on_intel do
+      url "@BASE@/xmigrator_@VERSION@_darwin_amd64.tar.gz"
+      sha256 "@SHA_darwin_amd64@"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "@BASE@/xmigrator_@VERSION@_linux_arm64.tar.gz"
+      sha256 "@SHA_linux_arm64@"
+    end
+    on_intel do
+      url "@BASE@/xmigrator_@VERSION@_linux_amd64.tar.gz"
+      sha256 "@SHA_linux_amd64@"
+    end
+  end
+
+  def install
+    bin.install "xmigrator"
+  end
+
+  test do
+    assert_match "xmigrator version v#{version}", shell_output("#{bin}/xmigrator --version")
+
+    # Applies a real migration with the bundled pure-Go SQLite engine.
+    (testpath/"migrations/1_create_users.up.sql").write "CREATE TABLE users(id INTEGER PRIMARY KEY);\n"
+    (testpath/"migrations/1_create_users.down.sql").write "DROP TABLE users;\n"
+    args = ["--driver", "sqlite", "--dsn", "file:#{testpath}/test.db", "--path", "#{testpath}/migrations"]
+    system bin/"xmigrator", "up", *args
+    assert_match '"State":"applied"', shell_output("#{bin}/xmigrator status #{args.join(" ")}")
+  end
+end

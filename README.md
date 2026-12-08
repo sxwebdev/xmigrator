@@ -76,7 +76,7 @@ See the [usage guide](docs/usage.md) for migration files, hooks, configuration, 
 
 ## Standalone CLI
 
-Install with Homebrew (macOS and Linux, pre-built bottles for macOS on Apple Silicon and Linux x86_64):
+Install with Homebrew (macOS and Linux, arm64 and x86_64; the formula installs the release binary, so Go is not needed):
 
 ```sh
 brew trust --tap sxwebdev/tap

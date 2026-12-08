@@ -20,6 +20,10 @@ builds:
     ldflags:
       - -s -w -X main.version={{ if .IsSnapshot }}{{ .Version }}{{ else }}{{ .Tag }}{{ end }}
 
+# A snapshot gets a plain X.Y.Z, so that CI can make the Homebrew formula from it.
+snapshot:
+  version_template: "{{ incpatch .Version }}"
+
 archives:
   - id: xmigrator
     ids: [xmigrator]
@@ -80,10 +84,9 @@ release:
 
     **Full changelog**: https://github.com/sxwebdev/xmigrator/compare/{{ .PreviousTag }}...{{ .Tag }}
 
-    Homebrew: `brew install sxwebdev/tap/xmigrator` — the tap picks this release up
-    within a few minutes, once its bottles are built.
+    Homebrew: `brew install sxwebdev/tap/xmigrator`, once the version bump pull request in
+    [sxwebdev/homebrew-tap](https://github.com/sxwebdev/homebrew-tap) is merged.
 
-# No `brews` / `homebrew_casks` here: GoReleaser would publish a formula or cask
-# that downloads these pre-built archives. The tap (github.com/sxwebdev/homebrew-tap)
-# instead keeps a source formula and builds bottles with brew test-bot; the
-# release workflow opens the version bump there.
+# No `brews` / `homebrew_casks` here: the tap (github.com/sxwebdev/homebrew-tap)
+# takes its formula, which installs these archives, through a pull request that
+# brew test-bot checks; the release workflow opens it with .github/homebrew/formula.sh.
