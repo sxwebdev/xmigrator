@@ -78,7 +78,14 @@ jobs:
           version: v2.18.2
           install-only: true
       - run: goreleaser check
-      - run: goreleaser release --snapshot --clean --parallelism 2
+      - name: Build all targets
+        shell: bash
+        run: |
+          # The nested module tags (cli/urfavecli/v0.1.1, ...) are not semver, and
+          # GoReleaser may pick one of them: the snapshot version needs the root tag.
+          root_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)"
+          if [[ -n "$root_tag" ]]; then export GORELEASER_CURRENT_TAG="$root_tag"; fi
+          goreleaser release --snapshot --clean --parallelism 2
       - name: Generate the Homebrew formula from the snapshot
         run: |
           version="$(ls .artifacts/release/*_darwin_arm64.tar.gz | sed -E 's|.*_([^_]+)_darwin_arm64.tar.gz|\1|')"
