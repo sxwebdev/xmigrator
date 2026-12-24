@@ -2,7 +2,7 @@
 
 ## Modules and source
 
-Import `github.com/sxwebdev/xmigrator`. The core uses only the standard library and requires Go 1.27.0; this checkout selects toolchain go1.27.1.
+Import `github.com/sxwebdev/xmigrator`. The core uses only the standard library and requires Go 1.27.0; this checkout selects toolchain go1.27.5.
 
 `NewSource(files fs.FS, dir string, options ...SourceOption) (Source, error)` accepts `embed.FS`, `os.DirFS`, and other filesystem implementations. Use FS-relative paths: `NewSource(os.DirFS("./migrations"), ".")` reads a disk directory. Use `WithDialect("sqlite")` for standalone SQLite source validation; default lexical rules are pgx, and built-in runners infer their driver dialect. The constructor validates FS/path; snapshot and validation read files. Each runner operation gets its own snapshot so file edits cannot replace SQL partway through that operation.
 

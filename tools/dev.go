@@ -74,7 +74,7 @@ func workspace() error {
 		return err
 	}
 	var b strings.Builder
-	b.WriteString("go 1.27.0\n\ntoolchain go1.27.1\n\nuse (\n")
+	b.WriteString("go 1.27.0\n\ntoolchain go1.27.5\n\nuse (\n")
 	for _, module := range modules {
 		fmt.Fprintf(&b, " ./%s\n", module)
 	}
