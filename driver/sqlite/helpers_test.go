@@ -17,7 +17,7 @@ import (
 )
 
 var (
-	fault    = errors.New("injected SQLite boundary failure")
+	errFault = errors.New("injected SQLite boundary failure")
 	engineID atomic.Int64
 )
 
@@ -59,7 +59,11 @@ func engine(t *testing.T) (*Driver, *fakeEngine) {
 		t.Fatal(e)
 	}
 	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	d, e := FromDB(db, Config{})
 	if e != nil {
 		t.Fatal(e)
@@ -71,13 +75,13 @@ func (f *fakeEngine) Open(string) (driver.Conn, error) { return &fakeConn{f}, ni
 
 type fakeConn struct{ f *fakeEngine }
 
-func (c *fakeConn) Prepare(string) (driver.Stmt, error) { return nil, fault }
+func (c *fakeConn) Prepare(string) (driver.Stmt, error) { return nil, errFault }
 func (c *fakeConn) Close() error                        { return nil }
-func (c *fakeConn) Begin() (driver.Tx, error)           { return nil, fault }
+func (c *fakeConn) Begin() (driver.Tx, error)           { return nil, errFault }
 func (c *fakeConn) QueryContext(_ context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
 	f := c.f
 	if f.failQuery != "" && strings.Contains(q, f.failQuery) {
-		return nil, fault
+		return nil, errFault
 	}
 	var values [][]driver.Value
 	switch {
@@ -130,19 +134,19 @@ func (c *fakeConn) QueryContext(_ context.Context, q string, args []driver.Named
 func (c *fakeConn) ExecContext(_ context.Context, q string, args []driver.NamedValue) (driver.Result, error) {
 	f := c.f
 	if f.failExec != "" && strings.Contains(q, f.failExec) {
-		return nil, fault
+		return nil, errFault
 	}
 	if q == "COMMIT" && f.onCommit != nil {
 		f.onCommit()
 	}
 	if q == "ROLLBACK" && f.failRollback {
-		return nil, fault
+		return nil, errFault
 	}
 	if q == "ROLLBACK" && f.onRollback != nil {
 		f.onRollback()
 	}
 	if f.resetFail && q == "PRAGMA foreign_keys=ON" {
-		return nil, fault
+		return nil, errFault
 	}
 	if strings.HasPrefix(q, "PRAGMA foreign_keys=") {
 		if strings.HasSuffix(q, "0") {
@@ -169,7 +173,7 @@ type fakeResult struct {
 func (r fakeResult) LastInsertId() (int64, error) { return 0, nil }
 func (r fakeResult) RowsAffected() (int64, error) {
 	if r.err {
-		return 0, fault
+		return 0, errFault
 	}
 	return r.n, nil
 }
@@ -189,7 +193,7 @@ func (r *fakeRows) Next(dest []driver.Value) error {
 		return nil
 	}
 	if r.err {
-		return fault
+		return errFault
 	}
 	return io.EOF
 }
@@ -200,7 +204,11 @@ func sessionFor(t *testing.T, d *Driver) *session {
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() { c.Close() })
+	t.Cleanup(func() {
+		if err := c.Close(); err != nil && !errors.Is(err, sql.ErrConnDone) {
+			t.Error(err)
+		}
+	})
 	return &session{d, c}
 }
 

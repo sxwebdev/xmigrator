@@ -36,7 +36,7 @@ make check runs vet, race, real PostgreSQL/SQLite integration tests, and executa
 
 make verify-install builds a temporary Go proxy from the checkout, uses a clean module cache and GOWORK=off, and installs the binary using release manifests without replacements. It does not publish modules. make prove-regressions temporarily introduces and restores bugs to verify regression tests; do not edit source concurrently.
 
-CI checks PostgreSQL 14/17/18 on Linux and SQLite on macOS/Windows. A successful local run does not replace results from that matrix. Keep code, README, skills, and documentation in English.
+CI checks PostgreSQL 14/17/18/19 on Linux and SQLite on macOS/Windows. A successful local run does not replace results from that matrix. Keep code, README, skills, and documentation in English.
 
 ## Preparing a version
 
@@ -66,7 +66,7 @@ Merge the version and release notes into master, then open **Actions → release
 The [release workflow](../.github/workflows/release.yml):
 
 1. Validates the branch, requested version, manifests, licenses, and changelog.
-2. Runs the complete reusable CI workflow: PostgreSQL 14/17/18, macOS/Windows, coverage, install verification, regression proofs, fuzzing, and a GoReleaser snapshot.
+2. Runs the complete reusable CI workflow: PostgreSQL 14/17/18/19, macOS/Windows, coverage, install verification, regression proofs, fuzzing, and a GoReleaser snapshot.
 3. Validates release history against the previous stable root tag and builds every CLI target before publishing tags.
 4. Creates all five module tags on the checked commit and sends them in one atomic Git push.
 5. Runs GoReleaser with explicit current and previous root tags to publish one GitHub Release with archives and SHA-256 checksums.

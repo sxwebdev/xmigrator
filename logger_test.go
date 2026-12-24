@@ -68,13 +68,17 @@ func TestLoggerUsesConfirmedOutcome(t *testing.T) {
 	l := &recordingLogger{}
 	m := makeMigrator(t, d, validFiles(), x.WithLogger[*fakeDriver](l))
 	d.outcome = x.TxUnknown
-	m.Up(t.Context(), 0)
+	if _, err := m.Up(t.Context(), 0); err == nil {
+		t.Fatal("expected migration error")
+	}
 	if l.commits != 0 || l.unknowns != 1 || l.failures != 1 {
 		t.Fatalf("unknown commit logged as success: %+v", l)
 	}
 	d.outcome = x.TxCommitted
 	d.fail = "cleanup"
-	m.Up(t.Context(), 0)
+	if _, err := m.Up(t.Context(), 0); err == nil {
+		t.Fatal("expected migration error")
+	}
 	if l.commits != 1 || l.failures != 2 {
 		t.Fatalf("confirmed cleanup error lost commit: %+v", l)
 	}
@@ -92,7 +96,7 @@ func TestPanicIsNotLoggedAsSuccessfulRun(t *testing.T) {
 				t.Fatalf("panic value %v", v)
 			}
 		}()
-		m.Up(t.Context(), 0)
+		_, _ = m.Up(t.Context(), 0) // The hook must panic before Up returns.
 	}()
 	if l.commits != 0 || l.failures != 1 {
 		t.Fatalf("panic events %+v", l)

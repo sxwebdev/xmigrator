@@ -152,7 +152,7 @@ func TestNoTransactionFailures(t *testing.T) {
 		cause      error
 		recorded   bool
 	}{
-		{"exec", func(d *fakeDriver, _ context.CancelFunc) { d.fail = "notx" }, "sql", 1, 0, true, boundaryFailure, false},
+		{"exec", func(d *fakeDriver, _ context.CancelFunc) { d.fail = "notx" }, "sql", 1, 0, true, errBoundaryFailure, false},
 		{"cancel_between_statements", func(d *fakeDriver, cancel context.CancelFunc) { d.onNoTx = cancel }, "sql", 2, 1, true, context.Canceled, false},
 		{"cancel_before_first_statement", func(d *fakeDriver, cancel context.CancelFunc) {
 			reads := 0
@@ -164,7 +164,7 @@ func TestNoTransactionFailures(t *testing.T) {
 		}, "sql", 1, 0, false, context.Canceled, false},
 		{"read_before_sql", func(d *fakeDriver, _ context.CancelFunc) {
 			d.afterRead = func() { d.fail = "read" }
-		}, "history_read", 0, 0, false, boundaryFailure, false},
+		}, "history_read", 0, 0, false, errBoundaryFailure, false},
 		{"conflict_before_sql", func(d *fakeDriver, _ context.CancelFunc) {
 			reads := 0
 			d.afterRead = func() {
@@ -173,19 +173,19 @@ func TestNoTransactionFailures(t *testing.T) {
 				}
 			}
 		}, "history_read", 0, 0, false, x.ErrHistoryConflict, false},
-		{"begin", func(d *fakeDriver, _ context.CancelFunc) { d.onNoTx = func() { d.fail = "begin" } }, "begin", 0, 3, true, boundaryFailure, false},
-		{"txread", func(d *fakeDriver, _ context.CancelFunc) { d.onNoTx = func() { d.fail = "txread" } }, "history_read", 0, 3, true, boundaryFailure, false},
+		{"begin", func(d *fakeDriver, _ context.CancelFunc) { d.onNoTx = func() { d.fail = "begin" } }, "begin", 0, 3, true, errBoundaryFailure, false},
+		{"txread", func(d *fakeDriver, _ context.CancelFunc) { d.onNoTx = func() { d.fail = "txread" } }, "history_read", 0, 3, true, errBoundaryFailure, false},
 		{"conflict_after_sql", func(d *fakeDriver, _ context.CancelFunc) {
 			d.txEdit = func(d *fakeDriver) {
 				d.records = append(d.records, x.Record{Version: 2, Name: "m2", ApplyOrder: 99, DownKind: x.DownSQL})
 			}
 		}, "history_read", 0, 3, true, x.ErrHistoryConflict, false},
-		{"insert", func(d *fakeDriver, _ context.CancelFunc) { d.onNoTx = func() { d.fail = "insert" } }, "history_write", 0, 3, true, boundaryFailure, false},
+		{"insert", func(d *fakeDriver, _ context.CancelFunc) { d.onNoTx = func() { d.fail = "insert" } }, "history_write", 0, 3, true, errBoundaryFailure, false},
 		{"silent_rollback", func(d *fakeDriver, _ context.CancelFunc) {
 			d.onNoTx = func() { d.fail = "commit"; d.silent = true }
 		}, "commit", 0, 3, true, x.ErrHistoryConflict, false},
 		{"unknown_commit", func(d *fakeDriver, _ context.CancelFunc) { d.onNoTx = func() { d.fail = "commit_wrapped" } }, "commit", 0, 3, true, x.ErrCommitOutcomeUnknown, false},
-		{"cleanup_after_commit", func(d *fakeDriver, _ context.CancelFunc) { d.onNoTx = func() { d.fail = "txcleanup" } }, "commit", 0, 3, false, boundaryFailure, true},
+		{"cleanup_after_commit", func(d *fakeDriver, _ context.CancelFunc) { d.onNoTx = func() { d.fail = "txcleanup" } }, "commit", 0, 3, false, errBoundaryFailure, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -209,7 +209,7 @@ func TestNoTransactionFailures(t *testing.T) {
 }
 
 func TestMigrationErrorNamesStatement(t *testing.T) {
-	e := &x.MigrationError{Version: 2, Name: "index", Direction: x.Up, Stage: "sql", Statement: 3, Err: boundaryFailure}
+	e := &x.MigrationError{Version: 2, Name: "index", Direction: x.Up, Stage: "sql", Statement: 3, Err: errBoundaryFailure}
 	if got := e.Error(); !strings.Contains(got, "sql statement 3: boundary failed") {
 		t.Fatal(got)
 	}

@@ -91,7 +91,11 @@ func TestSafeSQLiteBackendDiagnostic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	_, err = db.ExecContext(t.Context(), "SELECT * FROM missing_table")
 	message := ErrorMessage(err)
 	if !strings.Contains(message, "SQLite code 1") || strings.Contains(message, "SELECT") || strings.Contains(message, "missing_table") {
@@ -118,7 +122,11 @@ func TestSafeSQLiteFailureReasons(t *testing.T) {
 				t.Fatal(err)
 			}
 			db.SetMaxOpenConns(1)
-			t.Cleanup(func() { db.Close() })
+			t.Cleanup(func() {
+				if err := db.Close(); err != nil {
+					t.Error(err)
+				}
+			})
 			if _, err := db.ExecContext(t.Context(), "PRAGMA foreign_keys=ON;CREATE TABLE parent(id INTEGER PRIMARY KEY);CREATE TABLE users(id INTEGER UNIQUE, required TEXT NOT NULL, checked INTEGER CHECK(checked>0), parent_id INTEGER REFERENCES parent(id));INSERT INTO users VALUES(1,'present',1,NULL);"); err != nil {
 				t.Fatal(err)
 			}

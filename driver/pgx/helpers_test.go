@@ -14,7 +14,7 @@ import (
 	"github.com/sxwebdev/xmigrator/internal/metadata"
 )
 
-var fault = errors.New("injected pgx boundary failure")
+var errFault = errors.New("injected pgx boundary failure")
 
 type fakeConnection struct {
 	unsupported bool
@@ -35,7 +35,6 @@ type fakeConnection struct {
 	history                                                  [][]any
 	affected                                                 int64
 	drops                                                    int
-	inspectRows                                              int
 	openOn                                                   string
 	restored                                                 []any
 }
@@ -65,7 +64,7 @@ func (c *fakeConnection) BeginTx(ctx context.Context, _ pgx.TxOptions) (pgx.Tx, 
 
 func (c *fakeConnection) QueryRow(_ context.Context, q string, args ...any) pgx.Row {
 	if c.queryFail != "" && strings.Contains(q, c.queryFail) {
-		return fakeRow{err: fault}
+		return fakeRow{err: errFault}
 	}
 	if c.scanFail != "" && strings.Contains(q, c.scanFail) {
 		return fakeRow{values: []any{struct{}{}}}
@@ -104,12 +103,12 @@ func (c *fakeConnection) QueryRow(_ context.Context, q string, args ...any) pgx.
 	case strings.Contains(q, "SELECT EXISTS"):
 		return fakeRow{values: []any{c.extension}}
 	}
-	return fakeRow{err: fault}
+	return fakeRow{err: errFault}
 }
 
 func (c *fakeConnection) Query(_ context.Context, q string, args ...any) (pgx.Rows, error) {
 	if c.queryFail != "" && strings.Contains(q, c.queryFail) {
-		return nil, fault
+		return nil, errFault
 	}
 	var values [][]any
 	switch {
@@ -144,10 +143,10 @@ func (c *fakeConnection) Query(_ context.Context, q string, args ...any) (pgx.Ro
 
 func (c *fakeConnection) Exec(_ context.Context, q string, args ...any) (pgconn.CommandTag, error) {
 	if c.dropRollbackError && (strings.HasPrefix(q, "DROP") || strings.HasPrefix(q, "ROLLBACK TO")) {
-		return pgconn.CommandTag{}, fault
+		return pgconn.CommandTag{}, errFault
 	}
 	if c.execFail != "" && strings.Contains(q, c.execFail) {
-		return pgconn.CommandTag{}, fault
+		return pgconn.CommandTag{}, errFault
 	}
 	if strings.HasPrefix(q, "DROP") {
 		c.drops++
@@ -207,13 +206,13 @@ func (r fakeRow) Scan(dest ...any) error {
 		return r.err
 	}
 	if len(dest) != len(r.values) {
-		return fault
+		return errFault
 	}
 	for i, d := range dest {
 		to := reflect.ValueOf(d).Elem()
 		from := reflect.ValueOf(r.values[i])
 		if !from.Type().ConvertibleTo(to.Type()) {
-			return fault
+			return errFault
 		}
 		to.Set(from.Convert(to.Type()))
 	}
@@ -242,7 +241,7 @@ func (r *fakeRows) Scan(dest ...any) error {
 
 func (r *fakeRows) Err() error {
 	if r.fail {
-		return fault
+		return errFault
 	}
 	return nil
 }

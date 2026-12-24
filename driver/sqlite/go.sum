@@ -1,4 +1,2 @@
-github.com/sxwebdev/xmigrator v0.1.0 h1:J2PTwsZfGUwvRK6CANPl9rfXdXEnVDPPVGY7VY1f8xI=
-github.com/sxwebdev/xmigrator v0.1.0/go.mod h1:krsUqN804uKkQbwC0dNwrH3AT10nySWiJxB7p3zsu7U=
-golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
-golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
+golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=
+golang.org/x/sys v0.51.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=

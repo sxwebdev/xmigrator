@@ -17,7 +17,7 @@ func TestMetadataInspection(t *testing.T) {
 	}{
 		{"valid", func(f *fakeEngine) {}, nil},
 		{"trigger", func(f *fakeEngine) { f.metadataAltered = true }, x.ErrMetadataConflict},
-		{"trigger_query", func(f *fakeEngine) { f.failQuery = "SELECT EXISTS" }, fault},
+		{"trigger_query", func(f *fakeEngine) { f.failQuery = "SELECT EXISTS" }, errFault},
 		{"partial", func(f *fakeEngine) { delete(f.definitions, "__xmigrator_meta") }, x.ErrMetadataConflict},
 		{"view", func(f *fakeEngine) { f.kind = "view" }, x.ErrMetadataConflict},
 		{"structure", func(f *fakeEngine) { f.badDDL = true }, x.ErrMetadataConflict},
@@ -25,10 +25,10 @@ func TestMetadataInspection(t *testing.T) {
 		{"format", func(f *fakeEngine) { f.format++ }, x.ErrMetadataVersion},
 		{"id", func(f *fakeEngine) { f.id = 2 }, x.ErrMetadataConflict},
 		{"count", func(f *fakeEngine) { f.count = 2 }, x.ErrMetadataConflict},
-		{"schema_query", func(f *fakeEngine) { f.failQuery = "SELECT type,sql" }, fault},
+		{"schema_query", func(f *fakeEngine) { f.failQuery = "SELECT type,sql" }, errFault},
 		{"count_query", func(f *fakeEngine) { f.failQuery = "SELECT count(*)" }, x.ErrMetadataConflict},
 		{"marker_query", func(f *fakeEngine) { f.failQuery = "SELECT id,owner_id" }, x.ErrMetadataConflict},
-		{"rows_error", func(f *fakeEngine) { f.rowsErr = true }, fault},
+		{"rows_error", func(f *fakeEngine) { f.rowsErr = true }, errFault},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			d, f := engine(t)
@@ -58,11 +58,11 @@ func TestBootstrapAndSnapshot(t *testing.T) {
 	}
 	f.failExec = "CREATE TABLE"
 	f.exists = false
-	if e := s.EnsureMetadata(t.Context()); !errors.Is(e, fault) {
+	if e := s.EnsureMetadata(t.Context()); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 	f.failExec = "INSERT INTO"
-	if e := s.EnsureMetadata(t.Context()); !errors.Is(e, fault) {
+	if e := s.EnsureMetadata(t.Context()); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 }
@@ -99,7 +99,7 @@ func TestHistoryDecoding(t *testing.T) {
 	d, f := engine(t)
 	s := sessionFor(t, d)
 	f.rowsErr = true
-	if _, e := s.ReadHistory(t.Context()); !errors.Is(e, fault) {
+	if _, e := s.ReadHistory(t.Context()); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 }
@@ -119,7 +119,7 @@ func TestDropFailures(t *testing.T) {
 				f.failExec = "DELETE FROM"
 			}
 			s := sessionFor(t, d)
-			if e := s.Drop(t.Context()); !errors.Is(e, fault) {
+			if e := s.Drop(t.Context()); !errors.Is(e, errFault) {
 				t.Fatal(e)
 			}
 		})
@@ -145,7 +145,7 @@ func TestMetadataScanAndSnapshotFailures(t *testing.T) {
 	for _, exec := range []string{"BEGIN", "ROLLBACK"} {
 		d, f := engine(t)
 		f.failExec = exec
-		if _, e := d.ReadHistorySnapshot(t.Context()); !errors.Is(e, fault) {
+		if _, e := d.ReadHistorySnapshot(t.Context()); !errors.Is(e, errFault) {
 			t.Fatal(e)
 		}
 	}
