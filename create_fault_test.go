@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var fsFault = errors.New("filesystem boundary fault")
+var errFSFault = errors.New("filesystem boundary fault")
 
 type faultyFS struct {
 	files                                                          fstest.MapFS
@@ -27,7 +27,7 @@ type faultyFS struct {
 func (f *faultyFS) ReadDir() ([]fs.DirEntry, error) {
 	f.reads++
 	if f.reads == f.failRead {
-		return nil, fsFault
+		return nil, errFSFault
 	}
 	if f.cancelAt == "read" && f.reads == 2 {
 		f.cancel()
@@ -84,7 +84,7 @@ func TestCreateBoundaryCleanup(t *testing.T) {
 		want      error
 		remaining int
 	}{
-		{"first_read", func(f *faultyFS) { f.failRead = 1 }, fsFault, 0}, {"rescan", func(f *faultyFS) { f.failRead = 2 }, fsFault, 0}, {"up_open", func(f *faultyFS) { f.failWrite = 1; f.openError = fsFault }, fsFault, 0}, {"down_open", func(f *faultyFS) { f.failWrite = 2; f.openError = fsFault }, fsFault, 0}, {"exclusive_exists", func(f *faultyFS) { f.failWrite = 1; f.openError = os.ErrExist }, ErrVersionExists, 0}, {"write", func(f *faultyFS) { f.writeError = fsFault }, fsFault, 0}, {"file_close", func(f *faultyFS) { f.closeError = fsFault }, fsFault, 0}, {"remove", func(f *faultyFS) { f.writeError = fsFault; f.removeError = fsFault }, fsFault, 1}, {"root_close", func(f *faultyFS) { f.rootCloseError = fsFault }, fsFault, 2}, {"cancel_open", func(f *faultyFS) { f.cancelAt = "open" }, context.Canceled, 0}, {"cancel_rescan", func(f *faultyFS) { f.cancelAt = "read" }, context.Canceled, 0}, {"cancel_close", func(f *faultyFS) { f.cancelAt = "close" }, context.Canceled, 0},
+		{"first_read", func(f *faultyFS) { f.failRead = 1 }, errFSFault, 0}, {"rescan", func(f *faultyFS) { f.failRead = 2 }, errFSFault, 0}, {"up_open", func(f *faultyFS) { f.failWrite = 1; f.openError = errFSFault }, errFSFault, 0}, {"down_open", func(f *faultyFS) { f.failWrite = 2; f.openError = errFSFault }, errFSFault, 0}, {"exclusive_exists", func(f *faultyFS) { f.failWrite = 1; f.openError = os.ErrExist }, ErrVersionExists, 0}, {"write", func(f *faultyFS) { f.writeError = errFSFault }, errFSFault, 0}, {"file_close", func(f *faultyFS) { f.closeError = errFSFault }, errFSFault, 0}, {"remove", func(f *faultyFS) { f.writeError = errFSFault; f.removeError = errFSFault }, errFSFault, 1}, {"root_close", func(f *faultyFS) { f.rootCloseError = errFSFault }, errFSFault, 2}, {"cancel_open", func(f *faultyFS) { f.cancelAt = "open" }, context.Canceled, 0}, {"cancel_rescan", func(f *faultyFS) { f.cancelAt = "read" }, context.Canceled, 0}, {"cancel_close", func(f *faultyFS) { f.cancelAt = "close" }, context.Canceled, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

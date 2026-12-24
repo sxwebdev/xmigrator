@@ -172,7 +172,11 @@ func TestSQLitePrivateMemory(t *testing.T) {
 		t.Fatal(e)
 	}
 	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	d, e := sqdriver.FromDB(db, sqdriver.Config{Memory: true})
 	if e != nil {
 		t.Fatal(e)
@@ -221,7 +225,7 @@ func panicContract[T any](t *testing.T, b contracttest.Backend[T]) {
 				t.Fatalf("panic changed: %v", value)
 			}
 		}()
-		m.Up(t.Context(), 0)
+		_, _ = m.Up(t.Context(), 0) // The hook must panic before Up returns.
 	}()
 	n, e := b.Count(t.Context(), "SELECT count(*) FROM entries")
 	if e != nil || n != 0 || calls != 1 {
@@ -264,9 +268,11 @@ func TestPGConfigFactoryPreservesDialer(t *testing.T) {
 			t.Error(e)
 			return
 		}
-		defer c.Close(ctx)
 		if _, e = c.Exec(ctx, "DROP SCHEMA IF EXISTS "+meta+" CASCADE"); e != nil {
 			t.Error(e)
+		}
+		if err := c.Close(ctx); err != nil {
+			t.Error(err)
 		}
 	})
 	files := fstest.MapFS{}

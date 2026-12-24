@@ -14,7 +14,7 @@ import (
 	cli "github.com/urfave/cli/v3"
 )
 
-var failed = errors.New("failed")
+var errFailed = errors.New("failed")
 
 type runner struct {
 	actions   []string
@@ -128,8 +128,8 @@ func TestCreateAndValidateDoNotResolveDB(t *testing.T) {
 	if _, e = invoke(t, cfg, "create", "--name", "x"); !errors.Is(e, x.ErrInvalidConfig) {
 		t.Fatal(e)
 	}
-	cfg.ResolveSource = func(context.Context, *cli.Command) (x.Source, error) { return x.Source{}, failed }
-	if _, e = invoke(t, cfg, "validate"); !errors.Is(e, failed) {
+	cfg.ResolveSource = func(context.Context, *cli.Command) (x.Source, error) { return x.Source{}, errFailed }
+	if _, e = invoke(t, cfg, "validate"); !errors.Is(e, errFailed) {
 		t.Fatal(e)
 	}
 }
@@ -137,7 +137,7 @@ func TestCreateAndValidateDoNotResolveDB(t *testing.T) {
 func TestCleanupAndOperationErrors(t *testing.T) {
 	for _, args := range [][]string{{"up"}, {"down"}, {"down", "--all"}, {"status"}, {"drop", "--yes"}, {"repair-down", "--version", "1", "--dry-run"}, {"repair-down", "--version", "1", "--yes"}} {
 		t.Run(args[0], func(t *testing.T) {
-			r := &runner{err: failed, confirmed: true}
+			r := &runner{err: errFailed, confirmed: true}
 			cfg := config(r, t.TempDir())
 			cleaned := 0
 			cfg.Resolve = func(context.Context, *cli.Command) (urfavecli.Target, error) {
@@ -146,11 +146,11 @@ func TestCleanupAndOperationErrors(t *testing.T) {
 						t.Error("cleanup canceled")
 					}
 					cleaned++
-					return failed
+					return errFailed
 				}}, nil
 			}
 			out, e := invoke(t, cfg, args...)
-			if !errors.Is(e, failed) || cleaned != 1 {
+			if !errors.Is(e, errFailed) || cleaned != 1 {
 				t.Fatalf("cleanup=%d output=%q err=%v", cleaned, out, e)
 			}
 			if args[0] == "repair-down" && args[len(args)-1] == "--yes" && out == "" {
@@ -159,16 +159,16 @@ func TestCleanupAndOperationErrors(t *testing.T) {
 		})
 	}
 	cfg := config(&runner{}, t.TempDir())
-	cfg.Resolve = func(context.Context, *cli.Command) (urfavecli.Target, error) { return urfavecli.Target{}, failed }
-	if _, e := invoke(t, cfg, "up"); !errors.Is(e, failed) {
+	cfg.Resolve = func(context.Context, *cli.Command) (urfavecli.Target, error) { return urfavecli.Target{}, errFailed }
+	if _, e := invoke(t, cfg, "up"); !errors.Is(e, errFailed) {
 		t.Fatal(e)
 	}
 	cfg.Resolve = func(context.Context, *cli.Command) (urfavecli.Target, error) { return urfavecli.Target{}, nil }
 	if _, e := invoke(t, cfg, "up"); !errors.Is(e, x.ErrInvalidConfig) {
 		t.Fatal(e)
 	}
-	r := &runner{err: failed}
-	if out, e := invoke(t, config(r, t.TempDir()), "repair-down", "--version", "1", "--yes"); !errors.Is(e, failed) || out != "" {
+	r := &runner{err: errFailed}
+	if out, e := invoke(t, config(r, t.TempDir()), "repair-down", "--version", "1", "--yes"); !errors.Is(e, errFailed) || out != "" {
 		t.Fatalf("unconfirmed printed %q %v", out, e)
 	}
 }
@@ -201,7 +201,7 @@ func TestConstructorValidation(t *testing.T) {
 
 type badWriter struct{}
 
-func (badWriter) Write([]byte) (int, error) { return 0, failed }
+func (badWriter) Write([]byte) (int, error) { return 0, errFailed }
 func TestOutputError(t *testing.T) {
 	c, e := urfavecli.Command(config(&runner{}, t.TempDir()))
 	if e != nil {
@@ -209,7 +209,7 @@ func TestOutputError(t *testing.T) {
 	}
 	c.Writer = badWriter{}
 	c.ExitErrHandler = func(context.Context, *cli.Command, error) {}
-	if e = c.Run(t.Context(), []string{"migrations", "up"}); !errors.Is(e, failed) {
+	if e = c.Run(t.Context(), []string{"migrations", "up"}); !errors.Is(e, errFailed) {
 		t.Fatal(e)
 	}
 }

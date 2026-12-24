@@ -523,9 +523,7 @@ func (m *Migrator[T]) Status(ctx context.Context) (Status, error) {
 			}
 			delete(applied, g.Version)
 		}
-		for _, issue := range m.hookIssues(g) {
-			out.Issues = append(out.Issues, issue)
-		}
+		out.Issues = append(out.Issues, m.hookIssues(g)...)
 		out.Migrations = append(out.Migrations, state)
 	}
 	for _, r := range applied {

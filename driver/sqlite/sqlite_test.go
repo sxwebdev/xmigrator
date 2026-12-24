@@ -33,13 +33,15 @@ func TestConfigAndBorrowedConnection(t *testing.T) {
 			if e != nil {
 				return e
 			}
-			rows.Close()
+			if e := rows.Close(); e != nil {
+				return e
+			}
 			var n int
 			if e := executor.QueryRowContext(t.Context(), "SELECT 1").Scan(&n); e != nil {
 				return e
 			}
 			_, e = executor.PrepareContext(t.Context(), "SELECT 1")
-			if !errors.Is(e, fault) {
+			if !errors.Is(e, errFault) {
 				t.Fatal(e)
 			}
 			return nil
@@ -70,7 +72,7 @@ func TestConnectionFailures(t *testing.T) {
 			}
 			calls := 0
 			e := d.WithSession(t.Context(), func(x.Session[Tx]) error { calls++; return nil })
-			want := fault
+			want := errFault
 			if tt.off {
 				want = x.ErrUnsafeSQL
 			}
@@ -83,16 +85,18 @@ func TestConnectionFailures(t *testing.T) {
 	f.onCommit = func() { f.resetFail = true }
 	e := d.WithSession(t.Context(), func(s x.Session[Tx]) error {
 		out, e := s.InTx(t.Context(), x.Script{Kind: x.DownNoop}, func(x.Transaction[Tx]) error { return nil })
-		if out != x.TxCommitted || !errors.Is(e, fault) {
+		if out != x.TxCommitted || !errors.Is(e, errFault) {
 			t.Fatalf("commit outcome=%v err=%v", out, e)
 		}
 		return e
 	})
-	if !errors.Is(e, fault) {
+	if !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 	d, _ = engine(t)
-	d.db.Close()
+	if e := d.db.Close(); e != nil {
+		t.Fatal(e)
+	}
 	if e = d.WithSession(t.Context(), func(x.Session[Tx]) error { return nil }); e == nil {
 		t.Fatal("closed DB accepted")
 	}
@@ -109,12 +113,12 @@ func TestTransactionFailures(t *testing.T) {
 		out               x.TxOutcome
 		want              error
 	}{
-		{"FK_setup", "", "foreign_keys=1", false, false, x.TxNotCommitted, fault},
-		{"begin", "", "BEGIN IMMEDIATE", false, false, x.TxNotCommitted, fault},
-		{"callback", "", "", true, false, x.TxNotCommitted, fault},
-		{"FK_query", "foreign_key_check", "", false, false, x.TxNotCommitted, fault},
+		{"FK_setup", "", "foreign_keys=1", false, false, x.TxNotCommitted, errFault},
+		{"begin", "", "BEGIN IMMEDIATE", false, false, x.TxNotCommitted, errFault},
+		{"callback", "", "", true, false, x.TxNotCommitted, errFault},
+		{"FK_query", "foreign_key_check", "", false, false, x.TxNotCommitted, errFault},
 		{"FK_violation", "", "", false, true, x.TxNotCommitted, x.ErrForeignKey},
-		{"commit", "", "COMMIT", false, false, x.TxNotCommitted, fault},
+		{"commit", "", "COMMIT", false, false, x.TxNotCommitted, errFault},
 		{"unknown_commit", "", "COMMIT", false, false, x.TxUnknown, x.ErrCommitOutcomeUnknown},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -131,7 +135,7 @@ func TestTransactionFailures(t *testing.T) {
 			}
 			out, e := s.InTx(t.Context(), script, func(x.Transaction[Tx]) error {
 				if tt.callbackErr {
-					return fault
+					return errFault
 				}
 				return nil
 			})
@@ -143,14 +147,14 @@ func TestTransactionFailures(t *testing.T) {
 	d, f := engine(t)
 	s := sessionFor(t, d)
 	f.failExec = "ROLLBACK"
-	if _, e := s.InTx(t.Context(), x.Script{Kind: x.DownNoop}, func(x.Transaction[Tx]) error { return fault }); !errors.Is(e, fault) {
+	if _, e := s.InTx(t.Context(), x.Script{Kind: x.DownNoop}, func(x.Transaction[Tx]) error { return errFault }); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 	d, f = engine(t)
 	s = sessionFor(t, d)
 	f.rowsErr = true
 	off := false
-	if _, e := s.InTx(t.Context(), x.Script{Kind: x.DownNoop, ForeignKeys: &off}, func(x.Transaction[Tx]) error { return nil }); !errors.Is(e, fault) {
+	if _, e := s.InTx(t.Context(), x.Script{Kind: x.DownNoop, ForeignKeys: &off}, func(x.Transaction[Tx]) error { return nil }); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 }
@@ -180,15 +184,15 @@ func TestTransactionMetadataWrites(t *testing.T) {
 		t.Fatal(e)
 	}
 	f.affectedErr = true
-	if e := tx.Delete(t.Context(), 1); !errors.Is(e, fault) {
+	if e := tx.Delete(t.Context(), 1); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 	f.failExec = "DELETE"
-	if e := tx.Delete(t.Context(), 1); !errors.Is(e, fault) {
+	if e := tx.Delete(t.Context(), 1); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 	f.failQuery = "SELECT version"
-	if _, e := tx.ReadHistory(t.Context()); !errors.Is(e, fault) {
+	if _, e := tx.ReadHistory(t.Context()); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 }
@@ -199,7 +203,11 @@ func TestFileAndMemoryLocks(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() { c.Close() })
+	t.Cleanup(func() {
+		if err := c.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	release, e := d.lock(t.Context(), c)
 	if e != nil {
 		t.Fatal(e)
@@ -236,13 +244,14 @@ func TestFileAndMemoryLocks(t *testing.T) {
 	if e = release(); e != nil {
 		t.Fatal(e)
 	}
-	d.cfg.LockIdentity = os.TempDir() + "/xmigrator-explicit-test"
+	d.cfg.LockIdentity = t.TempDir() + "/xmigrator-explicit-test"
 	release, e = d.lock(t.Context(), c)
 	if e != nil {
 		t.Fatal(e)
 	}
-	release()
-	t.Cleanup(func() { os.Remove(d.cfg.LockIdentity + ".xmigrator.lock") })
+	if e = release(); e != nil {
+		t.Fatal(e)
+	}
 	f.path = "/does/not/exist"
 	d.cfg.LockIdentity = ""
 	if _, e = d.lock(t.Context(), c); !errors.Is(e, os.ErrNotExist) {
@@ -258,12 +267,12 @@ func TestDatabaseListAndRestoreFailures(t *testing.T) {
 	}
 	d, f = engine(t)
 	f.rowsErr = true
-	if e := d.WithSession(t.Context(), func(x.Session[Tx]) error { return nil }); !errors.Is(e, fault) {
+	if e := d.WithSession(t.Context(), func(x.Session[Tx]) error { return nil }); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 	d, f = engine(t)
 	f.failExec = "busy_timeout=17"
-	if e := d.WithSession(t.Context(), func(x.Session[Tx]) error { return nil }); !errors.Is(e, fault) {
+	if e := d.WithSession(t.Context(), func(x.Session[Tx]) error { return nil }); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 	d, f = engine(t)
@@ -286,7 +295,9 @@ func TestFileLockCancellationBoundaries(t *testing.T) {
 			t.Cleanup(cancel)
 			try := tryLock
 			if stage == "closed" {
-				f.Close()
+				if e := f.Close(); e != nil {
+					t.Fatal(e)
+				}
 			} else {
 				try = func(f *os.File) (bool, error) {
 					if stage == "cancel_while_waiting" {

@@ -74,23 +74,23 @@ func TestSessionBoundaries(t *testing.T) {
 			d, c := connectionFor(t)
 			switch stage {
 			case "acquire":
-				d.acquire = func(context.Context) (connection, error) { return nil, fault }
+				d.acquire = func(context.Context) (connection, error) { return nil, errFault }
 			case "lock":
 				c.queryFail = "pg_try_advisory_lock"
 			case "unlock":
 				c.queryFail = "pg_advisory_unlock"
 			case "close":
-				c.closeErr = fault
+				c.closeErr = errFault
 			case "unheld":
 				c.unlock = false
 			}
 			e := d.WithSession(t.Context(), func(x.Session[pgx.Tx]) error {
 				if stage == "callback" {
-					return fault
+					return errFault
 				}
 				return nil
 			})
-			want := fault
+			want := errFault
 			if stage == "unheld" {
 				want = x.ErrHistoryConflict
 			}
@@ -122,18 +122,18 @@ func TestTransactionOutcomes(t *testing.T) {
 		want        error
 	}{
 		{"success", func(*fakeConnection) {}, false, x.TxCommitted, nil},
-		{"begin", func(c *fakeConnection) { c.beginErr = fault }, false, x.TxNotCommitted, fault},
-		{"settings", func(c *fakeConnection) { c.execFail = "set_config" }, false, x.TxNotCommitted, fault},
-		{"callback", func(*fakeConnection) {}, true, x.TxNotCommitted, fault},
+		{"begin", func(c *fakeConnection) { c.beginErr = errFault }, false, x.TxNotCommitted, errFault},
+		{"settings", func(c *fakeConnection) { c.execFail = "set_config" }, false, x.TxNotCommitted, errFault},
+		{"callback", func(*fakeConnection) {}, true, x.TxNotCommitted, errFault},
 		{"state", func(c *fakeConnection) {}, false, x.TxNotCommitted, x.ErrUnsafeSQL},
-		{"unknown_commit", func(c *fakeConnection) { c.commitErr = fault }, false, x.TxUnknown, x.ErrCommitOutcomeUnknown},
+		{"unknown_commit", func(c *fakeConnection) { c.commitErr = errFault }, false, x.TxUnknown, x.ErrCommitOutcomeUnknown},
 		{"localized_server_rejection", func(c *fakeConnection) { c.commitErr = localized }, false, x.TxNotCommitted, localized},
 		{"server_rejection", func(c *fakeConnection) { c.commitErr = rejection }, false, x.TxNotCommitted, rejection},
 		{"fatal_disconnect", func(c *fakeConnection) {
 			c.commitErr = &pgconn.PgError{Severity: "FATAL", SeverityUnlocalized: "FATAL", Code: "57P01"}
 		}, false, x.TxUnknown, x.ErrCommitOutcomeUnknown},
 		{"commit_rollback", func(c *fakeConnection) { c.commitErr = pgx.ErrTxCommitRollback }, false, x.TxNotCommitted, pgx.ErrTxCommitRollback},
-		{"rollback", func(c *fakeConnection) { c.rollbackErr = fault }, true, x.TxNotCommitted, fault},
+		{"rollback", func(c *fakeConnection) { c.rollbackErr = errFault }, true, x.TxNotCommitted, errFault},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			d, c := connectionFor(t)
@@ -144,7 +144,7 @@ func TestTransactionOutcomes(t *testing.T) {
 					c.state = 'I'
 				}
 				if tt.callbackErr {
-					return fault
+					return errFault
 				}
 				return nil
 			})
@@ -191,11 +191,11 @@ func TestTransactionWrites(t *testing.T) {
 		t.Fatalf("%+v %v", r, e)
 	}
 	c.execFail = "UPDATE"
-	if e := tx.UpdateDownMetadata(t.Context(), 1, x.DownDefinition{}); !errors.Is(e, fault) {
+	if e := tx.UpdateDownMetadata(t.Context(), 1, x.DownDefinition{}); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 	c.execFail = "DELETE"
-	if e := tx.Delete(t.Context(), 1); !errors.Is(e, fault) {
+	if e := tx.Delete(t.Context(), 1); !errors.Is(e, errFault) {
 		t.Fatal(e)
 	}
 }

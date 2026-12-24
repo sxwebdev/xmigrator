@@ -24,10 +24,10 @@ func TestExecNoTx(t *testing.T) {
 		{"transactional_script", x.Script{}, index, func(*fakeConnection) {}, x.ErrUnsafeSQL, false},
 		{"transaction_control", noTx, "COMMIT", func(*fakeConnection) {}, x.ErrUnsafeSQL, false},
 		{"open_transaction", noTx, index, func(c *fakeConnection) { c.state = 'T' }, x.ErrUnsafeSQL, false},
-		{"read_settings", noTx, index, func(c *fakeConnection) { c.queryFail = "current_setting('standard_conforming_strings')" }, fault, false},
-		{"apply_settings", noTx, index, func(c *fakeConnection) { c.execFail = "'on',false)" }, fault, false},
-		{"statement", noTx, index, func(c *fakeConnection) { c.execFail = index }, fault, true},
-		{"restore", noTx, index, func(c *fakeConnection) { c.execFail = "set_config('standard_conforming_strings',$1,false)" }, fault, false},
+		{"read_settings", noTx, index, func(c *fakeConnection) { c.queryFail = "current_setting('standard_conforming_strings')" }, errFault, false},
+		{"apply_settings", noTx, index, func(c *fakeConnection) { c.execFail = "'on',false)" }, errFault, false},
+		{"statement", noTx, index, func(c *fakeConnection) { c.execFail = index }, errFault, true},
+		{"restore", noTx, index, func(c *fakeConnection) { c.execFail = "set_config('standard_conforming_strings',$1,false)" }, errFault, false},
 		{"left_transaction_open", noTx, index, func(c *fakeConnection) { c.openOn = index }, x.ErrUnsafeSQL, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

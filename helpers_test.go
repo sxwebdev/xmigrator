@@ -11,7 +11,7 @@ import (
 	"github.com/sxwebdev/xmigrator/internal/contracttest"
 )
 
-var boundaryFailure = errors.New("boundary failed")
+var errBoundaryFailure = errors.New("boundary failed")
 
 type fakeDriver struct {
 	mu        sync.Mutex
@@ -35,14 +35,14 @@ func fake(t *testing.T) *fakeDriver {
 
 func (d *fakeDriver) ValidateScript(s x.Script) error {
 	if d.fail == "validate" {
-		return boundaryFailure
+		return errBoundaryFailure
 	}
 	return x.ValidateSQL(s, "pgx")
 }
 
 func (d *fakeDriver) ReadHistorySnapshot(context.Context) ([]x.Record, error) {
 	if d.fail == "snapshot" {
-		return nil, boundaryFailure
+		return nil, errBoundaryFailure
 	}
 	return append([]x.Record(nil), d.records...), nil
 }
@@ -52,25 +52,25 @@ func (d *fakeDriver) WithSession(ctx context.Context, fn func(x.Session[*fakeDri
 	defer d.mu.Unlock()
 	d.sessions++
 	if d.fail == "session" {
-		return boundaryFailure
+		return errBoundaryFailure
 	}
 	e := fn(d)
 	if d.fail == "cleanup" {
-		return errors.Join(e, boundaryFailure)
+		return errors.Join(e, errBoundaryFailure)
 	}
 	return e
 }
 
 func (d *fakeDriver) EnsureMetadata(context.Context) error {
 	if d.fail == "ensure" {
-		return boundaryFailure
+		return errBoundaryFailure
 	}
 	return nil
 }
 
 func (d *fakeDriver) ReadHistory(context.Context) ([]x.Record, error) {
 	if d.fail == "read" {
-		return nil, boundaryFailure
+		return nil, errBoundaryFailure
 	}
 	if d.afterRead != nil {
 		d.afterRead()
@@ -80,7 +80,7 @@ func (d *fakeDriver) ReadHistory(context.Context) ([]x.Record, error) {
 
 func (d *fakeDriver) InTx(ctx context.Context, s x.Script, fn func(x.Transaction[*fakeDriver]) error) (x.TxOutcome, error) {
 	if d.fail == "begin" {
-		return x.TxNotCommitted, boundaryFailure
+		return x.TxNotCommitted, errBoundaryFailure
 	}
 	if d.fail == "txread" {
 		return x.TxNotCommitted, fn(&fakeTx{d})
@@ -93,15 +93,15 @@ func (d *fakeDriver) InTx(ctx context.Context, s x.Script, fn func(x.Transaction
 	if e != nil || d.fail == "commit" || d.fail == "commit_wrapped" || d.outcome != x.TxCommitted {
 		d.records = saved
 		if e == nil && !d.silent {
-			e = boundaryFailure
+			e = errBoundaryFailure
 		}
 		if d.fail == "commit_wrapped" {
-			return x.TxUnknown, errors.Join(x.ErrCommitOutcomeUnknown, boundaryFailure)
+			return x.TxUnknown, errors.Join(x.ErrCommitOutcomeUnknown, errBoundaryFailure)
 		}
 		return d.outcomeIfFailed(), e
 	}
 	if d.fail == "txcleanup" {
-		return x.TxCommitted, boundaryFailure
+		return x.TxCommitted, errBoundaryFailure
 	}
 	return x.TxCommitted, nil
 }
@@ -115,7 +115,7 @@ func (d *fakeDriver) outcomeIfFailed() x.TxOutcome {
 
 func (d *fakeDriver) ExecNoTx(_ context.Context, s x.Script, statement string) error {
 	if d.fail == "notx" || !s.NoTransaction {
-		return boundaryFailure
+		return errBoundaryFailure
 	}
 	d.noTx = append(d.noTx, statement)
 	if d.onNoTx != nil {
@@ -126,7 +126,7 @@ func (d *fakeDriver) ExecNoTx(_ context.Context, s x.Script, statement string) e
 
 func (d *fakeDriver) Drop(context.Context) error {
 	if d.fail == "drop" {
-		return boundaryFailure
+		return errBoundaryFailure
 	}
 	d.records = nil
 	return nil
@@ -137,21 +137,21 @@ type fakeTx struct{ d *fakeDriver }
 func (t *fakeTx) Executor() *fakeDriver { return t.d }
 func (t *fakeTx) ExecScript(context.Context, x.Script) error {
 	if t.d.fail == "exec" {
-		return boundaryFailure
+		return errBoundaryFailure
 	}
 	return nil
 }
 
 func (t *fakeTx) ReadHistory(ctx context.Context) ([]x.Record, error) {
 	if t.d.fail == "txread" {
-		return nil, boundaryFailure
+		return nil, errBoundaryFailure
 	}
 	return t.d.ReadHistory(ctx)
 }
 
 func (t *fakeTx) Insert(_ context.Context, r x.Record) error {
 	if t.d.fail == "insert" {
-		return boundaryFailure
+		return errBoundaryFailure
 	}
 	t.d.order++
 	r.ApplyOrder = t.d.order
@@ -161,7 +161,7 @@ func (t *fakeTx) Insert(_ context.Context, r x.Record) error {
 
 func (t *fakeTx) Delete(_ context.Context, v x.Version) error {
 	if t.d.fail == "delete" {
-		return boundaryFailure
+		return errBoundaryFailure
 	}
 	for i, r := range t.d.records {
 		if r.Version == v {
@@ -174,7 +174,7 @@ func (t *fakeTx) Delete(_ context.Context, v x.Version) error {
 
 func (t *fakeTx) UpdateDownMetadata(_ context.Context, v x.Version, d x.DownDefinition) error {
 	if t.d.fail == "update" {
-		return boundaryFailure
+		return errBoundaryFailure
 	}
 	for i := range t.d.records {
 		if t.d.records[i].Version == v {

@@ -55,7 +55,7 @@ func TestMigrationErrorIdentifiesFailedStepAndPreservesCause(t *testing.T) {
 	driver.fail = "exec"
 	_, err := runner.Up(t.Context(), 0)
 	migration, ok := errors.AsType[*x.MigrationError](err)
-	if !ok || migration.Version != 1 || migration.Direction != x.Up || migration.Name != "m1" || migration.Stage != "sql" || !errors.Is(err, boundaryFailure) {
+	if !ok || migration.Version != 1 || migration.Direction != x.Up || migration.Name != "m1" || migration.Stage != "sql" || !errors.Is(err, errBoundaryFailure) {
 		t.Fatalf("failure has no migration context: %v", err)
 	}
 	if !strings.Contains(err.Error(), "m1") {

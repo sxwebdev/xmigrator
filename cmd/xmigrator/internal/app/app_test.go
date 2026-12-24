@@ -47,7 +47,11 @@ func TestSQLiteCLI(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	var n int
 	if e = db.QueryRowContext(t.Context(), "SELECT count(*) FROM sqlite_schema WHERE name='users'").Scan(&n); e != nil || n != 0 {
 		t.Fatalf("drop %d %v", n, e)
@@ -130,7 +134,9 @@ func TestPGCLI(t *testing.T) {
 		if e != nil {
 			t.Error(e)
 		}
-		conn.Close(ctx)
+		if err := conn.Close(ctx); err != nil {
+			t.Error(err)
+		}
 	})
 	dir := t.TempDir()
 	for name, sql := range map[string]string{"1_x.up.sql": "CREATE TABLE " + schema + ".entries(id INTEGER);", "1_x.down.sql": "DROP TABLE " + schema + ".entries;"} {

@@ -22,7 +22,11 @@ func TestSQLiteLockProcessHelper(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	if e = db.PingContext(t.Context()); e != nil {
 		t.Fatal(e)
 	}
@@ -63,7 +67,11 @@ func TestSQLiteProcessLockAcrossCommittedTransactions(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			t.Cleanup(func() { db.Close() })
+			t.Cleanup(func() {
+				if err := db.Close(); err != nil {
+					t.Error(err)
+				}
+			})
 			d, e := sqdriver.FromDB(db, sqdriver.Config{})
 			if e != nil {
 				t.Fatal(e)
@@ -76,8 +84,13 @@ func TestSQLiteProcessLockAcrossCommittedTransactions(t *testing.T) {
 			var childStarted bool
 			t.Cleanup(func() {
 				if childStarted && child.ProcessState == nil {
-					child.Process.Kill()
-					child.Wait()
+					if err := child.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+						t.Error(err)
+					}
+					var exitErr *exec.ExitError
+					if err := child.Wait(); err != nil && !errors.As(err, &exitErr) {
+						t.Error(err)
+					}
 				}
 			})
 			e = d.WithSession(t.Context(), func(s x.Session[sqdriver.Tx]) error {

@@ -249,7 +249,7 @@ func TestBoundaryFailuresAndConfirmedEffects(t *testing.T) {
 			m := makeMigrator(t, d, validFiles())
 			d.fail = stage
 			r, e := m.Up(t.Context(), 0)
-			if !errors.Is(e, boundaryFailure) {
+			if !errors.Is(e, errBoundaryFailure) {
 				t.Fatalf("%v", e)
 			}
 			want := 0
@@ -275,13 +275,13 @@ func TestBoundaryFailuresAndConfirmedEffects(t *testing.T) {
 			}
 			d.fail = stage
 			if stage == "delete" {
-				if _, e := m.DownAll(t.Context()); !errors.Is(e, boundaryFailure) {
+				if _, e := m.DownAll(t.Context()); !errors.Is(e, errBoundaryFailure) {
 					t.Fatal(e)
 				}
 			} else {
 				files["1_m1.down.sql"].Data = []byte("SELECT 3;")
 				r, e := m.RepairDown(t.Context(), 1)
-				if !errors.Is(e, boundaryFailure) || r.Confirmed {
+				if !errors.Is(e, errBoundaryFailure) || r.Confirmed {
 					t.Fatalf("%+v %v", r, e)
 				}
 			}
@@ -312,13 +312,13 @@ func TestRepairFailures(t *testing.T) {
 			files["1_m1.down.sql"].Data = []byte("SELECT 99;")
 			d.fail = stage
 			if stage == "snapshot" {
-				if _, e := m.PlanRepairDown(t.Context(), 1); !errors.Is(e, boundaryFailure) {
+				if _, e := m.PlanRepairDown(t.Context(), 1); !errors.Is(e, errBoundaryFailure) {
 					t.Fatal(e)
 				}
 				return
 			}
 			r, e := m.RepairDown(t.Context(), 1)
-			if !errors.Is(e, boundaryFailure) {
+			if !errors.Is(e, errBoundaryFailure) {
 				t.Fatal(e)
 			}
 			want := stage == "txcleanup" || stage == "cleanup"
@@ -390,14 +390,14 @@ func TestInvalidHistoryAndStatusErrors(t *testing.T) {
 	d := fake(t)
 	m := makeMigrator(t, d, validFiles())
 	d.fail = "snapshot"
-	if _, e := m.Status(t.Context()); !errors.Is(e, boundaryFailure) {
+	if _, e := m.Status(t.Context()); !errors.Is(e, errBoundaryFailure) {
 		t.Fatal(e)
 	}
 	d.fail = "validate"
-	if _, e := m.Status(t.Context()); !errors.Is(e, boundaryFailure) {
+	if _, e := m.Status(t.Context()); !errors.Is(e, errBoundaryFailure) {
 		t.Fatal(e)
 	}
-	if _, e := m.PlanRepairDown(t.Context(), 1); !errors.Is(e, boundaryFailure) {
+	if _, e := m.PlanRepairDown(t.Context(), 1); !errors.Is(e, errBoundaryFailure) {
 		t.Fatal(e)
 	}
 	d.fail = ""
@@ -406,7 +406,7 @@ func TestInvalidHistoryAndStatusErrors(t *testing.T) {
 	}
 	for _, stage := range []string{"ensure", "drop", "cleanup"} {
 		d.fail = stage
-		if e := m.Drop(t.Context()); !errors.Is(e, boundaryFailure) {
+		if e := m.Drop(t.Context()); !errors.Is(e, errBoundaryFailure) {
 			t.Fatal(e)
 		}
 	}
@@ -581,11 +581,11 @@ func TestBeforeDownFailure(t *testing.T) {
 	d := fake(t)
 	files := validFiles()
 	files["1_m1.down.sql"].Data = []byte("-- xmigrator:hooks=d1\nSELECT 2;")
-	m := makeMigrator(t, d, files, x.WithHooks(map[x.Version]x.Hooks[*fakeDriver]{1: {DownRevision: "d1", BeforeDown: func(context.Context, *fakeDriver) error { return boundaryFailure }}}))
+	m := makeMigrator(t, d, files, x.WithHooks(map[x.Version]x.Hooks[*fakeDriver]{1: {DownRevision: "d1", BeforeDown: func(context.Context, *fakeDriver) error { return errBoundaryFailure }}}))
 	if _, e := m.Up(t.Context(), 0); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := m.DownAll(t.Context()); !errors.Is(e, boundaryFailure) {
+	if _, e := m.DownAll(t.Context()); !errors.Is(e, errBoundaryFailure) {
 		t.Fatal(e)
 	}
 }

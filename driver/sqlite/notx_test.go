@@ -19,8 +19,8 @@ func TestExecNoTx(t *testing.T) {
 		{"ok", noTx, "VACUUM", "", nil},
 		{"transactional_script", x.Script{}, "VACUUM", "", x.ErrUnsafeSQL},
 		{"transaction_control", noTx, "BEGIN", "", x.ErrUnsafeSQL},
-		{"foreign_keys", noTx, "VACUUM", "PRAGMA foreign_keys=ON", fault},
-		{"statement", noTx, "VACUUM", "VACUUM", fault},
+		{"foreign_keys", noTx, "VACUUM", "PRAGMA foreign_keys=ON", errFault},
+		{"statement", noTx, "VACUUM", "VACUUM", errFault},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			d, f := engine(t)
