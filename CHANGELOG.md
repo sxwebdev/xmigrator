@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.2 — 2026-12-25
+
+- Homebrew now installs the prebuilt CLI on macOS and Linux for arm64 and x86_64. The install command remains `brew install sxwebdev/tap/xmigrator`.
+- Update the SQLite engine bundled with the CLI to `modernc.org/sqlite` v1.64.0 and the CLI framework to `urfave/cli` v3.16.2.
+- Extend the PostgreSQL integration test matrix to PostgreSQL 19.
+
 ## v0.1.1 — 2026-12-03
 
 - Add the `-- xmigrator:no-transaction` header directive for migrations that cannot run in a transaction: PostgreSQL `CREATE`/`DROP INDEX CONCURRENTLY`, `REINDEX ... CONCURRENTLY`, and `VACUUM`. The script runs statement by statement in autocommit mode under the run lock, and history is recorded afterwards in its own transaction. A partial failure keeps earlier statements, leaves the migration pending, wraps `ErrNoTxIncomplete`, and reports the failed statement in `MigrationError.Statement`; such scripts must be safe to rerun.

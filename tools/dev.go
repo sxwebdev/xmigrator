@@ -373,7 +373,7 @@ func verifyInstall(ctx context.Context) error {
 		}
 	}
 	env := map[string]string{
-		"GOWORK": "off", "GOPRIVATE": "", "GONOPROXY": "", "GONOSUMDB": prefix + "*", "GOSUMDB": "off",
+		"GOWORK": "off", "GOPRIVATE": "", "GONOPROXY": "none", "GONOSUMDB": prefix + "*", "GOSUMDB": "off",
 		"GOPROXY":    fileURL(proxy) + "," + fileURL(filepath.Join(cache, "cache", "download")),
 		"GOMODCACHE": filepath.Join(temp, "modcache"), "GOBIN": filepath.Join(temp, "bin"),
 	}
