@@ -5,6 +5,6 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	github.com/sxwebdev/xmigrator v0.1.1
+	github.com/sxwebdev/xmigrator v0.1.2
 	golang.org/x/sys v0.51.0
 )
